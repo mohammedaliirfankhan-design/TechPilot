@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 
 import Logo from "./Logo";
 
-type Page = "home" | "devices" | "network-security" | "file-activity";
+type Page = "home" | "devices" | "network-security" | "file-activity" | "notifications";
 
 type SidebarProps = {
   page: Page;
@@ -61,6 +61,16 @@ const NAVIGATION: NavigationItem[] = [
         <path d="M14 3v5h5" />
         <path d="M12 11.5v5" />
         <path d="m9.5 14.5 2.5 2.5 2.5-2.5" />
+      </>
+    ),
+  },
+  {
+    key: "notifications",
+    label: "Notifications",
+    icon: (
+      <>
+        <path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+        <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
       </>
     ),
   },

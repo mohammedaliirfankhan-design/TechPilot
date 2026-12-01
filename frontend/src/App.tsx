@@ -9,6 +9,7 @@ import Devices from "./pages/Devices";
 import DeviceDetails from "./pages/DeviceDetails";
 import NetworkSecurity from "./pages/NetworkSecurity";
 import FileActivity from "./pages/FileActivity";
+import Notifications from "./pages/Notifications";
 import RemoteSession from "./pages/RemoteSession";
 import Login from "./pages/login";
 import CreateAccount from "./pages/CreateAccount";
@@ -29,7 +30,7 @@ import type {
 import "./tokens.css";
 import "./shell.css";
 
-type Page = "home" | "devices" | "network-security" | "file-activity";
+type Page = "home" | "devices" | "network-security" | "file-activity" | "notifications";
 
 type AuthScreen =
   | "login"
@@ -43,6 +44,7 @@ const pageTitles: Record<Page, string> = {
   devices: "Devices",
   "network-security": "Network security",
   "file-activity": "Files & downloads",
+  notifications: "Notifications",
 };
 
 const pageDescriptions: Record<Page, string> = {
@@ -50,6 +52,7 @@ const pageDescriptions: Record<Page, string> = {
   devices: "Enrolled TechAIPILOT agents. Open a device to start a shell or a remote session.",
     "network-security": "Is each device safe, protected, and only talking to what it should?",
   "file-activity": "What is being downloaded to your devices and what is copied to USB drives. Only file names, sizes and sources are recorded, never what is inside the files.",
+  notifications: "Choose which alerts are emailed to you, and when a quiet PC counts as a problem.",
 };
 
 function App() {
@@ -294,6 +297,10 @@ function App() {
           onOpenDevice={handleOpenDevice}
         />
       );
+    }
+
+    if (page === "notifications") {
+      return <Notifications token={token} />;
     }
 
     if (page === "file-activity") {

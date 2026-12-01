@@ -1,0 +1,527 @@
+// notifications-page: v1
+import { useCallback, useEffect, useMemo, useState } from "react";
+
+const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL ||
+  "http://localhost:8000"
+).replace(/\/+$/, "");
+
+type Category = "files" | "firewall" | "websites" | "offline";
+
+type Settings = {
+  email_enabled: boolean;
+  notify_email: string | null;
+  categories: Record<Category, boolean>;
+  timezone: string;
+  work_days: number[];
+  work_start: string;
+  work_end: string;
+  offline_minutes: number;
+};
+
+type View = {
+  settings: Settings;
+  can_edit: boolean;
+  login_email: string | null;
+  sends_to: string | null;
+  email: {
+    configured: boolean;
+    last_sent_at: string | null;
+    last_error: string | null;
+  };
+};
+
+type NotificationsProps = {
+  token: string;
+};
+
+const KINDS: { key: Category; title: string; text: string }[] = [
+  {
+    key: "files",
+    title: "Files and USB drives",
+    text: "A risky download, a program or script copied to a USB drive, or a large copy to a USB drive.",
+  },
+  {
+    key: "firewall",
+    title: "Firewall switched off",
+    text: "Windows Firewall is off, or only partly on, on one of your PCs.",
+  },
+  {
+    key: "websites",
+    title: "Dangerous websites",
+    text: "A PC connects to a website that is listed as dangerous (malware or phishing).",
+  },
+  {
+    key: "offline",
+    title: "A PC goes quiet",
+    text: "A PC that was working today stops reporting during working hours. You also get a note when it is back.",
+  },
+];
+
+const DAYS: { value: number; short: string; long: string }[] = [
+  { value: 1, short: "Mon", long: "Monday" },
+  { value: 2, short: "Tue", long: "Tuesday" },
+  { value: 3, short: "Wed", long: "Wednesday" },
+  { value: 4, short: "Thu", long: "Thursday" },
+  { value: 5, short: "Fri", long: "Friday" },
+  { value: 6, short: "Sat", long: "Saturday" },
+  { value: 7, short: "Sun", long: "Sunday" },
+];
+
+const QUIET_CHOICES = [30, 60, 90, 120, 180, 240, 360, 720];
+
+const FALLBACK_ZONES = [
+  "Asia/Kolkata",
+  "UTC",
+  "Europe/London",
+  "Europe/Berlin",
+  "Asia/Dubai",
+  "Asia/Singapore",
+  "America/New_York",
+  "America/Chicago",
+  "America/Los_Angeles",
+  "Australia/Sydney",
+];
+
+function timeZones(current: string): string[] {
+  let zones: string[] = [];
+
+  try {
+    const lister = (Intl as unknown as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf;
+    zones = lister ? lister("timeZone") : [];
+  } catch {
+    zones = [];
+  }
+
+  if (zones.length === 0) {
+    zones = FALLBACK_ZONES;
+  }
+
+  return zones.includes(current) ? zones : [current, ...zones];
+}
+
+function describeMinutes(minutes: number): string {
+  if (minutes < 60) {
+    return `${minutes} minutes`;
+  }
+
+  const hours = minutes / 60;
+  return Number.isInteger(hours) ? `${hours} hour${hours === 1 ? "" : "s"}` : `${minutes} minutes`;
+}
+
+function sameSettings(a: Settings, b: Settings): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+async function readMessage(response: Response, fallback: string): Promise<string> {
+  try {
+    const body = (await response.json()) as { detail?: unknown };
+
+    if (typeof body.detail === "string" && body.detail) {
+      return body.detail;
+    }
+  } catch {
+    // not JSON: use the fallback
+  }
+
+  return fallback;
+}
+
+function Notifications({ token }: NotificationsProps) {
+  const [view, setView] = useState<View | null>(null);
+  const [draft, setDraft] = useState<Settings | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+
+  const headers = useMemo(
+    () => ({ Authorization: `Bearer ${token}`, "Content-Type": "application/json" }),
+    [token],
+  );
+
+  const load = useCallback(async () => {
+    setLoadError(null);
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/v1/notifications/settings`, { headers });
+
+      if (response.status === 404) {
+        setLoadError("This version of the server does not have notification settings yet. Deploy the latest backend, then refresh.");
+        return;
+      }
+
+      if (!response.ok) {
+        setLoadError(await readMessage(response, "Could not load your notification settings."));
+        return;
+      }
+
+      const data = (await response.json()) as View;
+      setView(data);
+      setDraft(data.settings);
+    } catch {
+      setLoadError("Could not reach the server. Check your connection, then try again.");
+    }
+  }, [headers]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const zones = useMemo(() => timeZones(draft?.timezone ?? "Asia/Kolkata"), [draft?.timezone]);
+
+  if (loadError) {
+    return (
+      <div className="np">
+        <style>{STYLES}</style>
+        <section className="tph-card">
+          <p className="np-error" role="alert">{loadError}</p>
+          <button type="button" className="tpa-btn" onClick={() => void load()}>
+            Try again
+          </button>
+        </section>
+      </div>
+    );
+  }
+
+  if (!view || !draft) {
+    return (
+      <div className="np">
+        <style>{STYLES}</style>
+        <p className="np-muted">Loading your notification settings…</p>
+      </div>
+    );
+  }
+
+  const canEdit = view.can_edit;
+  const dirty = !sameSettings(draft, view.settings);
+  const busy = saving || testing;
+
+  const change = (patch: Partial<Settings>) => {
+    setNotice(null);
+    setDraft({ ...draft, ...patch });
+  };
+
+  const toggleDay = (value: number) => {
+    const has = draft.work_days.includes(value);
+
+    if (has && draft.work_days.length === 1) {
+      setNotice({ kind: "error", text: "Keep at least one working day." });
+      return;
+    }
+
+    change({
+      work_days: has
+        ? draft.work_days.filter((day) => day !== value)
+        : [...draft.work_days, value].sort((a, b) => a - b),
+    });
+  };
+
+  const save = async () => {
+    setSaving(true);
+    setNotice(null);
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/v1/notifications/settings`, {
+        method: "PUT",
+        headers,
+        body: JSON.stringify({
+          ...draft,
+          notify_email: draft.notify_email && draft.notify_email.trim() ? draft.notify_email.trim() : null,
+        }),
+      });
+
+      if (!response.ok) {
+        setNotice({ kind: "error", text: await readMessage(response, "Could not save your settings. Try again.") });
+        return;
+      }
+
+      const data = (await response.json()) as View;
+      setView(data);
+      setDraft(data.settings);
+      setNotice({ kind: "ok", text: "Saved." });
+    } catch {
+      setNotice({ kind: "error", text: "Could not reach the server. Your changes are not saved yet." });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const sendTest = async () => {
+    setTesting(true);
+    setNotice(null);
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/v1/notifications/test`, { method: "POST", headers });
+
+      if (!response.ok) {
+        setNotice({ kind: "error", text: await readMessage(response, "The test email could not be sent.") });
+        return;
+      }
+
+      setNotice({ kind: "ok", text: `Test email sent to ${view.sends_to ?? "your address"}. It can take a minute to arrive.` });
+    } catch {
+      setNotice({ kind: "error", text: "Could not reach the server." });
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  const testDisabled = !canEdit || !view.email.configured || dirty || busy || !view.sends_to;
+
+  return (
+    <div className="np">
+      <style>{STYLES}</style>
+
+      {!canEdit && (
+        <p className="np-banner">
+          Only the account owner can change these settings. You can see what is set.
+        </p>
+      )}
+
+      {!view.email.configured && (
+        <p className="np-banner">
+          Sending email is not set up on the server yet. You can choose your settings now; emails start as soon as the
+          administrator finishes the mail setup.
+        </p>
+      )}
+
+      {canEdit && view.email.last_error && (
+        <p className="np-banner np-banner-warn" role="alert">
+          The last email could not be sent: {view.email.last_error}
+        </p>
+      )}
+
+      <section className="tph-card np-card" aria-labelledby="np-email-title">
+        <div className="np-row">
+          <div>
+            <h2 id="np-email-title">Email alerts</h2>
+            <p className="np-muted">
+              {draft.email_enabled
+                ? `Alerts are emailed to ${view.sends_to ?? "your address"}.`
+                : "Nothing is emailed until you switch this on."}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={draft.email_enabled}
+            aria-label="Send me email alerts"
+            className={`np-switch ${draft.email_enabled ? "is-on" : ""}`}
+            disabled={!canEdit || busy}
+            onClick={() => change({ email_enabled: !draft.email_enabled })}
+          >
+            <span />
+          </button>
+        </div>
+
+        <div className="np-field">
+          <label htmlFor="np-address">Send alerts to</label>
+          <input
+            id="np-address"
+            type="email"
+            aria-describedby="np-address-help"
+            value={draft.notify_email ?? ""}
+            placeholder={view.login_email ?? "your email address"}
+            disabled={!canEdit || busy}
+            onChange={(event) => change({ notify_email: event.target.value })}
+            autoComplete="off"
+          />
+          <small id="np-address-help">
+            {view.login_email
+              ? `Leave empty to use your login email (${view.login_email}).`
+              : "Leave empty to use your login email."}
+          </small>
+        </div>
+      </section>
+
+      <section className="tph-card np-card" aria-labelledby="np-kinds-title">
+        <h2 id="np-kinds-title">What should we email you about?</h2>
+        <p className="np-muted">Only the kinds you switch on are sent. Everything starts off.</p>
+
+        <ul className="np-kinds">
+          {KINDS.map((kind) => (
+            <li key={kind.key}>
+              <div>
+                <strong id={`np-kind-${kind.key}`}>{kind.title}</strong>
+                <span>{kind.text}</span>
+              </div>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={draft.categories[kind.key]}
+                aria-labelledby={`np-kind-${kind.key}`}
+                className={`np-switch ${draft.categories[kind.key] ? "is-on" : ""}`}
+                disabled={!canEdit || busy}
+                onClick={() =>
+                  change({ categories: { ...draft.categories, [kind.key]: !draft.categories[kind.key] } })
+                }
+              >
+                <span />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="tph-card np-card" aria-labelledby="np-hours-title">
+        <h2 id="np-hours-title">Working hours</h2>
+        <p className="np-muted">
+          Used by “A PC goes quiet”, so a PC switched off at night or at the weekend is not reported.
+        </p>
+
+        <div className="np-days" role="group" aria-label="Working days">
+          {DAYS.map((day) => {
+            const on = draft.work_days.includes(day.value);
+
+            return (
+              <button
+                key={day.value}
+                type="button"
+                aria-pressed={on}
+                aria-label={day.long}
+                className={`np-day ${on ? "is-on" : ""}`}
+                disabled={!canEdit || busy}
+                onClick={() => toggleDay(day.value)}
+              >
+                {day.short}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="np-grid">
+          <div className="np-field">
+            <label htmlFor="np-start">Starts</label>
+            <input
+              id="np-start"
+              type="time"
+              value={draft.work_start}
+              disabled={!canEdit || busy}
+              onChange={(event) => change({ work_start: event.target.value })}
+            />
+          </div>
+
+          <div className="np-field">
+            <label htmlFor="np-end">Ends</label>
+            <input
+              id="np-end"
+              type="time"
+              value={draft.work_end}
+              disabled={!canEdit || busy}
+              onChange={(event) => change({ work_end: event.target.value })}
+            />
+          </div>
+
+          <div className="np-field">
+            <label htmlFor="np-zone">Time zone</label>
+            <select
+              id="np-zone"
+              value={draft.timezone}
+              disabled={!canEdit || busy}
+              onChange={(event) => change({ timezone: event.target.value })}
+            >
+              {zones.map((zone) => (
+                <option key={zone} value={zone}>
+                  {zone}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="np-field">
+            <label htmlFor="np-quiet">Call a PC quiet after</label>
+            <select
+              id="np-quiet"
+              value={draft.offline_minutes}
+              disabled={!canEdit || busy}
+              onChange={(event) => change({ offline_minutes: Number(event.target.value) })}
+            >
+              {(QUIET_CHOICES.includes(draft.offline_minutes)
+                ? QUIET_CHOICES
+                : [...QUIET_CHOICES, draft.offline_minutes].sort((a, b) => a - b)
+              ).map((minutes) => (
+                <option key={minutes} value={minutes}>
+                  {describeMinutes(minutes)} of silence
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </section>
+
+      {notice && (
+        <p className={notice.kind === "ok" ? "np-ok" : "np-error"} role={notice.kind === "ok" ? "status" : "alert"}>
+          {notice.text}
+        </p>
+      )}
+
+      {canEdit && (
+        <div className="np-actions">
+          <button type="button" className="tpa-btn tpa-btn-primary" disabled={!dirty || busy} onClick={() => void save()}>
+            {saving ? "Saving…" : "Save changes"}
+          </button>
+
+          <button
+            type="button"
+            className="tpa-btn"
+            disabled={!dirty || busy}
+            onClick={() => {
+              setDraft(view.settings);
+              setNotice(null);
+            }}
+          >
+            Discard changes
+          </button>
+
+          <button
+            type="button"
+            className="tpa-btn"
+            disabled={testDisabled}
+            title={dirty ? "Save your changes first, then send a test." : undefined}
+            onClick={() => void sendTest()}
+          >
+            {testing ? "Sending…" : "Send a test email"}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default Notifications;
+
+/* Scoped styles; colours follow the console's dark theme. */
+const STYLES = `
+.np { display: flex; flex-direction: column; gap: 20px; max-width: 860px; }
+.np h2 { margin: 0 0 4px; }
+.np .np-muted { margin: 4px 0 0; color: #9aa8b6; font-size: 0.9rem; line-height: 1.5; }
+.np .np-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.np .np-banner { margin: 0; padding: 12px 16px; border-radius: 12px; border: 1px solid #1e2b3a; background: rgba(255,255,255,0.03); color: #c3cdd8; line-height: 1.5; }
+.np .np-banner-warn { border-color: rgba(233,180,76,0.5); color: #e9b44c; }
+.np .np-ok { margin: 0; color: #3fc28f; }
+.np .np-error { margin: 0; color: #f08a8a; line-height: 1.5; }
+.np .np-field { display: flex; flex-direction: column; gap: 6px; margin-top: 16px; }
+.np .np-field > label { font-weight: 600; font-size: 0.9rem; }
+.np .np-field small { color: #6b7a8a; font-size: 0.8rem; }
+.np input, .np select { padding: 10px 12px; border-radius: 10px; border: 1px solid #2a3a4c; background: #0b1118; color: inherit; font: inherit; }
+.np input:disabled, .np select:disabled { opacity: 0.6; }
+.np input:focus-visible, .np select:focus-visible, .np button:focus-visible { outline: 2px solid #3fc28f; outline-offset: 2px; }
+.np .np-kinds { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.np .np-kinds li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 14px; border-radius: 12px; border: 1px solid #1e2b3a; background: rgba(0,0,0,0.18); }
+.np .np-kinds li > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.np .np-kinds li span { color: #9aa8b6; font-size: 0.86rem; line-height: 1.45; }
+.np .np-switch { flex: none; width: 46px; height: 26px; border-radius: 999px; border: 1px solid #2a3a4c; background: #1a2533; padding: 2px; cursor: pointer; display: inline-flex; align-items: center; transition: background 0.15s; }
+.np .np-switch span { width: 20px; height: 20px; border-radius: 50%; background: #9aa8b6; transition: transform 0.15s, background 0.15s; }
+.np .np-switch.is-on { background: rgba(63,194,143,0.28); border-color: #3fc28f; }
+.np .np-switch.is-on span { transform: translateX(20px); background: #3fc28f; }
+.np .np-switch:disabled { opacity: 0.5; cursor: not-allowed; }
+.np .np-days { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.np .np-day { padding: 8px 14px; border-radius: 10px; border: 1px solid #2a3a4c; background: #0b1118; color: #9aa8b6; cursor: pointer; font: inherit; }
+.np .np-day.is-on { border-color: #3fc28f; color: #3fc28f; background: rgba(63,194,143,0.12); }
+.np .np-day:disabled { opacity: 0.5; cursor: not-allowed; }
+.np .np-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0 16px; }
+.np .np-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+`;
