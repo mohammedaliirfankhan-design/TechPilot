@@ -1,6 +1,6 @@
-# email-notify-version: 1
+# email-notify-version: 2
 """
-Emails admins about new file findings.
+Emails the account owner about new alerts (file findings, firewall, websites, PCs gone quiet).
 
 How it works
 ------------
@@ -25,16 +25,18 @@ Two ways to send (pick one by setting its variables in Render):
       SMTP_STARTTLS=true    (default), or SMTP_SSL=true for port 465
 
 Who receives it:
-      FINDINGS_EMAIL_TO     comma-separated addresses
-      FINDINGS_EMAIL_TO_ORG_<id>   optional list for one organization only
-      Until organizations have their own settings, every organization's
-      findings go to FINDINGS_EMAIL_TO unless a per-organization list is set.
+      The ACCOUNT OWNER of each account, at the address the owner chose on the
+      Notifications page (default: their login email). Nothing is sent unless the
+      owner switched email alerts on, and only the kinds of alert they ticked.
+      Alerts older than FINDINGS_EMAIL_MAX_AGE_HOURS are never sent, so ticking a
+      box does not unleash a backlog.
 
 Optional:
       FINDINGS_EMAIL_QUIET_SECONDS (300)   wait this long after the last change
       FINDINGS_EMAIL_INTERVAL_SECONDS (120)
       FINDINGS_EMAIL_MAX_PER_DIGEST (25)
       FINDINGS_EMAIL_MAX_ATTEMPTS (5)
+      FINDINGS_EMAIL_MAX_AGE_HOURS (6)
       CONSOLE_URL           link shown in the email
 
 Passwords and secrets are never logged or shown in the status.
@@ -76,7 +78,7 @@ _state: dict[str, Any] = {
     "last_sent_at": None,
     "last_error": None,
     "total_sent": 0,
-    "last_test_at": 0.0,
+    "last_test_at": float("-inf"),
 }
 
 
@@ -142,24 +144,27 @@ def _parse_addresses(raw: str) -> list[str]:
     return found[:20]
 
 
-def recipients_for(organization_id: int | None = None) -> list[str]:
-    if organization_id is not None:
-        specific = _env(f"FINDINGS_EMAIL_TO_ORG_{organization_id}")
-
-        if specific:
-            return _parse_addresses(specific)
-
-    return _parse_addresses(_env("FINDINGS_EMAIL_TO"))
+_session_factory: Callable[[], Any] | None = None  # tests can set this; the app uses SessionLocal
 
 
-def _any_recipients() -> bool:
-    """True if any recipient list is set (global or for one organization)."""
-    for name, value in os.environ.items():
-        if name == "FINDINGS_EMAIL_TO" or name.startswith("FINDINGS_EMAIL_TO_ORG_"):
-            if _parse_addresses(value):
-                return True
+def _open_session() -> Any:
+    if _session_factory is not None:
+        return _session_factory()
 
-    return False
+    from app.database import SessionLocal
+
+    return SessionLocal()
+
+
+def recipient_for(organization_id: int | None) -> str | None:
+    """The one address an account's alerts go to: its owner, or the address the owner chose."""
+    if organization_id is None:
+        return None
+
+    from app.services.notification_settings import resolved_address
+
+    with _open_session() as db:
+        return resolved_address(db, organization_id)
 
 
 def _clean_line(text: Any, limit: int = 200) -> str:
@@ -307,7 +312,7 @@ def send_email(subject: str, text: str, html_body: str, to: list[str]) -> None:
         raise EmailError("Email is not set up yet. Add the sending settings in Render's Environment tab.")
 
     if not to:
-        raise EmailError("No recipients are set. Add addresses to FINDINGS_EMAIL_TO.")
+        raise EmailError("There is no address to send to.")
 
     subject = _clean_line(subject)
 
@@ -335,9 +340,9 @@ def build_digest(items: list[dict], console_url: str | None = None) -> tuple[str
     count = len(items)
     plural = "" if count == 1 else "s"
     where = devices[0] if len(devices) == 1 else f"{len(devices)} devices"
-    subject = f"[TechAIPILOT] {count} new file finding{plural} on {where}"
+    subject = f"[TechAIPILOT] {count} new alert{plural} on {where}"
 
-    text_lines = [f"{count} new finding{plural} about downloads and USB use:", ""]
+    text_lines = [f"{count} new alert{plural}:", ""]
     html_rows: list[str] = []
 
     for device in devices:
@@ -363,7 +368,11 @@ def build_digest(items: list[dict], console_url: str | None = None) -> tuple[str
         text_lines.append("")
         html_rows.append("</ul>")
 
-    footer_text = "Only file names, sizes and sources are recorded, never what is inside the files."
+    footer_text = (
+        "You get this because email alerts are switched on for your TechAIPILOT account. "
+        "Choose what you receive on the Notifications page. This mailbox is not monitored. "
+        "Only file names, sizes and sources are recorded, never what is inside the files."
+    )
 
     if console_url:
         text_lines.append(f"Open the console: {console_url}")
@@ -375,7 +384,7 @@ def build_digest(items: list[dict], console_url: str | None = None) -> tuple[str
 
     body = (
         '<div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#222">'
-        f"<p>{count} new finding{plural} about downloads and USB use:</p>"
+        f"<p>{count} new alert{plural}:</p>"
         + "".join(html_rows)
         + link
         + f'<p style="color:#888;font-size:12px">{html.escape(footer_text)}</p></div>'
@@ -399,9 +408,8 @@ def email_status() -> dict[str, Any]:
     last_sent = snapshot["last_sent_at"]
 
     return {
-        "configured": provider() is not None and bool(recipients_for(None)),
+        "configured": provider() is not None,
         "provider": provider(),
-        "recipients": len(recipients_for(None)),
         "running": snapshot["running"],
         "last_sent_at": last_sent.isoformat(timespec="seconds") if last_sent else None,
         "last_error": snapshot["last_error"],
@@ -409,8 +417,22 @@ def email_status() -> dict[str, Any]:
     }
 
 
-def send_test_email(organization_id: int | None = None) -> dict[str, Any]:
-    """Send a short test email so an admin can check the setup."""
+def send_test_email(organization_id: int | None = None, to: list[str] | None = None) -> dict[str, Any]:
+    """Send a short test email so the owner can check the setup. Goes to the account's alert address."""
+
+    # Setup problems are reported at once and do not use up the cooldown:
+    # they never touch the mail server, and the owner should be able to fix and retry.
+    if provider() is None:
+        raise EmailError("Email is not set up yet. Add the sending settings in Render's Environment tab.")
+
+    if not to:
+        address = recipient_for(organization_id)
+
+        if not address:
+            raise EmailError("There is no address to send to. Add one on the Notifications page.")
+
+        to = [address]
+
     now = time.monotonic()
 
     with _lock:
@@ -419,9 +441,8 @@ def send_test_email(organization_id: int | None = None) -> dict[str, Any]:
 
         _state["last_test_at"] = now
 
-    to = recipients_for(organization_id)
     subject, text, body = build_digest(
-        [{"device": "Test", "title": "This is a test email from TechAIPILOT", "detail": "If you can read this, finding emails will reach you.", "when": "now"}],
+        [{"device": "Test", "title": "This is a test email from TechAIPILOT", "detail": "If you can read this, alert emails will reach you.", "when": "now"}],
         _env("CONSOLE_URL") or None,
     )
     send_email("[TechAIPILOT] Test email", text, body, to)
@@ -435,6 +456,7 @@ def notify_pending(session_factory: Callable[[], Any], now: datetime | None = No
     """One pass: email what is waiting. Returns how many findings were emailed."""
     from app.models.agent import Agent
     from app.models.file_finding import FileFinding
+    from app.services.notification_settings import get_settings, resolved_address, rules_enabled
 
     if provider() is None:
         return 0
@@ -443,6 +465,7 @@ def notify_pending(session_factory: Callable[[], Any], now: datetime | None = No
     quiet = _int_env("FINDINGS_EMAIL_QUIET_SECONDS", 300, 0, 86_400)
     max_items = _int_env("FINDINGS_EMAIL_MAX_PER_DIGEST", 25, 1, 100)
     max_attempts = _int_env("FINDINGS_EMAIL_MAX_ATTEMPTS", 5, 1, 50)
+    max_age = timedelta(hours=_int_env("FINDINGS_EMAIL_MAX_AGE_HOURS", 6, 1, 168))
     console_url = _env("CONSOLE_URL") or None
     sent_total = 0
 
@@ -450,21 +473,27 @@ def notify_pending(session_factory: Callable[[], Any], now: datetime | None = No
         FileFinding.notified_at.is_(None),
         FileFinding.notify_attempts < max_attempts,
         FileFinding.updated_at <= now - timedelta(seconds=quiet),
+        FileFinding.created_at >= now - max_age,
     )
 
     with session_factory() as db:
         organizations = [row[0] for row in db.query(FileFinding.organization_id).filter(*waiting).distinct().all()]
 
         for organization_id in organizations:
-            to = recipients_for(organization_id)
+            settings = get_settings(db, organization_id)
+            wanted = rules_enabled(settings)
+            address = resolved_address(db, organization_id, settings)
 
-            if not to:
+            # The owner decides: master switch on, this kind ticked, an address to send to.
+            if not wanted or not address:
                 continue
+
+            to = [address]
 
             rows = (
                 db.query(FileFinding, Agent.hostname, Agent.display_name)
                 .join(Agent, Agent.device_id == FileFinding.device_id)
-                .filter(FileFinding.organization_id == organization_id, *waiting)
+                .filter(FileFinding.organization_id == organization_id, FileFinding.rule.in_(wanted), *waiting)
                 .order_by(FileFinding.id)
                 .limit(max_items)
                 .all()
@@ -496,7 +525,7 @@ def notify_pending(session_factory: Callable[[], Any], now: datetime | None = No
 
                 db.commit()
                 _record(last_error=message)
-                logger.warning("Finding email failed: %s", message)
+                logger.warning("Alert email failed: %s", message)
                 continue
 
             for finding, _hostname, _display in rows:
@@ -533,11 +562,11 @@ def _loop(session_factory: Callable[[], Any]) -> None:
 
 
 def start_findings_notifier(session_factory: Callable[[], Any] | None = None) -> None:
-    """Start the background email sender. Does nothing if email is not set up."""
+    """Start the background email sender. Does nothing if sending is not set up."""
     global _thread
 
-    if provider() is None or not _any_recipients():
-        logger.info("Finding emails are off: sending settings or recipients are not set.")
+    if provider() is None:
+        logger.info("Alert emails are off: the sending settings are not set.")
         return
 
     with _lock:

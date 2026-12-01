@@ -677,7 +677,7 @@ def send_notification_test(
         )
 
     except EmailError as error:
-        not_ready = email_status()["provider"] is None or not email_status()["recipients"]
+        not_ready = email_status()["provider"] is None
 
         raise HTTPException(
             status_code=(

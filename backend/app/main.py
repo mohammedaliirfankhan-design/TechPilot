@@ -11,6 +11,7 @@ from app.api.organizations import router as organizations_router
 from app.api.device_enrollment import router as device_enrollment_router
 from app.api.network_security import router as network_security_router
 from app.api.file_security import router as file_security_router
+from app.api.notifications import router as notifications_router
 from app.api import shell
 from app.api.downloads import router as downloads_router
 
@@ -33,6 +34,7 @@ app.include_router(agents_router)
 app.include_router(telemetry_router)
 app.include_router(network_security_router)
 app.include_router(file_security_router)
+app.include_router(notifications_router)
 app.include_router(remote_router)
 app.include_router(auth_router)
 app.include_router(organizations_router)
