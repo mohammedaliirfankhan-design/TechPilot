@@ -12,7 +12,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.api.auth import get_current_user
@@ -110,6 +110,20 @@ def _require_user_organization(
     return organization
 
 
+_CONTROL_CHARACTERS = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def _clean(value: str) -> str:
+    """
+    Remove what the database cannot store and what has no place in a name:
+    NUL and other control characters, and unpaired surrogates (Windows file
+    names can contain them; they cannot be encoded as UTF-8).
+    """
+    value = _CONTROL_CHARACTERS.sub("", value)
+
+    return value.encode("utf-8", "ignore").decode("utf-8")
+
+
 def _text(value: Any, max_length: int) -> str | None:
     if value is None:
         return None
@@ -117,7 +131,7 @@ def _text(value: Any, max_length: int) -> str | None:
     if not isinstance(value, str):
         value = str(value)
 
-    value = value.strip()
+    value = _clean(value).strip()
 
     if not value:
         return None
@@ -125,13 +139,16 @@ def _text(value: Any, max_length: int) -> str | None:
     return value[:max_length]
 
 
-def _whole_number(value: Any) -> int | None:
+def _whole_number(value: Any, maximum: int = 2**62) -> int | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
 
-    number = int(value)
+    try:
+        number = int(value)
+    except (ValueError, OverflowError):  # NaN or infinity
+        return None
 
-    if number < 0 or number > 2**62:
+    if number < 0 or number > maximum:
         return None
 
     return number
@@ -184,6 +201,9 @@ def _event_values(
     if not isinstance(dedupe_key, str) or not 8 <= len(dedupe_key) <= 64:
         return None
 
+    if _clean(dedupe_key) != dedupe_key:
+        return None
+
     sha256 = raw.get("sha256")
 
     if not isinstance(sha256, str) or not _SHA256_PATTERN.match(sha256):
@@ -210,9 +230,9 @@ def _event_values(
         "browser": _text(raw.get("browser"), 32),
         "browser_profile": _text(raw.get("browser_profile"), 128),
         "download_state": _text(raw.get("download_state"), 32),
-        "danger_type": _whole_number(raw.get("danger_type")),
+        "danger_type": _whole_number(raw.get("danger_type"), 2**31 - 1),
         "browser_flagged": raw.get("browser_flagged") is True,
-        "zone_id": _whole_number(raw.get("zone_id")),
+        "zone_id": _whole_number(raw.get("zone_id"), 2**31 - 1),
         "drive_letter": _text(raw.get("drive_letter"), 8),
         "volume_label": _text(raw.get("volume_label"), 128),
         "volume_serial": _text(raw.get("volume_serial"), 16),
@@ -341,6 +361,32 @@ def receive_file_events(
                     pass
 
             db.commit()
+
+        except (SQLAlchemyError, ValueError):
+            # The database refused something in the batch (for example a value
+            # it cannot store). One unusable event must never block the others:
+            # the agent retries a failed batch forever.
+            db.rollback()
+            stored: list[dict] = []
+
+            for values in fresh:
+                try:
+                    with db.begin_nested():
+                        db.add(FileEvent(**values))
+                    stored.append(values)
+                except IntegrityError:
+                    pass
+                except (SQLAlchemyError, ValueError) as error:
+                    import logging
+
+                    rejected += 1
+                    logging.getLogger("TechAIPILOT.file_security").warning(
+                        "File event skipped (%s): %s", values.get("event_type"), type(error).__name__
+                    )
+
+            db.commit()
+            accepted = len(stored)
+            fresh = stored
 
     # Check the new events against the finding rules. Never raises.
     evaluate_new_events(db, current_agent, fresh)
