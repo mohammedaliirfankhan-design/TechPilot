@@ -1,4 +1,4 @@
-// notifications-page: v3
+// notifications-page: v4
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 const NOTICE_SECONDS = 6;
@@ -466,10 +466,8 @@ function Notifications({ token }: NotificationsProps) {
             <div>
               <h2 id="np-rep-title">Check downloads against a known-malware list</h2>
               <p className="np-muted">
-                Optional. When on, the fingerprint (SHA-256) of each downloaded file is compared with MalwareBazaar,
-                a free public list of known malware run by abuse.ch. Only the fingerprint is sent: no file name, no
-                file contents, no device and no account details. A file that is on the list becomes a serious finding
-                (and an email, if you switched on “Files and USB drives”).
+                Optional. Compares the fingerprint of each downloaded file with MalwareBazaar, a free public list of
+                known malware.
               </p>
             </div>
 
@@ -486,11 +484,6 @@ function Notifications({ token }: NotificationsProps) {
             </button>
           </div>
 
-          <p className="np-muted">
-            Not being on the list does not mean a file is safe: the list only knows malware that someone has already
-            reported.
-          </p>
-
           {!reputation.configured && (
             <p className="np-banner">
               The server has no key for this list yet, so nothing is checked. The administrator adds it once
@@ -499,13 +492,33 @@ function Notifications({ token }: NotificationsProps) {
           )}
 
           {reputation.configured && reputation.enabled && (
-            <p className="np-muted">
-              {reputation.files_seen === 0
-                ? "No downloaded files from the last 7 days to check yet."
-                : `${reputation.files_checked} of ${reputation.files_seen} recent files checked`}
-              {reputation.last_checked_at ? ` · last check ${new Date(reputation.last_checked_at).toLocaleString()}` : ""}
-              {reputation.known_malware_found > 0 ? ` · ${reputation.known_malware_found} known malware found` : ""}
-            </p>
+            <div className="np-rep-status">
+              {reputation.files_seen > 0 && (
+                <div
+                  className="np-bar"
+                  role="progressbar"
+                  aria-label="Recent files checked"
+                  aria-valuemin={0}
+                  aria-valuemax={reputation.files_seen}
+                  aria-valuenow={Math.min(reputation.files_checked, reputation.files_seen)}
+                >
+                  <span style={{ width: `${Math.min(100, Math.round((reputation.files_checked / reputation.files_seen) * 100))}%` }} />
+                </div>
+              )}
+
+              <p className="np-muted">
+                {reputation.files_seen === 0
+                  ? "No downloaded files from the last 7 days to check yet."
+                  : `${reputation.files_checked} of ${reputation.files_seen} recent files checked`}
+                {reputation.last_checked_at ? ` · last check ${new Date(reputation.last_checked_at).toLocaleString()}` : ""}
+              </p>
+
+              {reputation.known_malware_found > 0 ? (
+                <span className="np-pill np-pill-bad">{reputation.known_malware_found} known malware found</span>
+              ) : (
+                reputation.files_checked > 0 && <span className="np-pill np-pill-ok">None found so far</span>
+              )}
+            </div>
           )}
 
           {canEdit && reputation.last_error && (
@@ -514,11 +527,24 @@ function Notifications({ token }: NotificationsProps) {
             </p>
           )}
 
+          <details className="np-more">
+            <summary>What is sent, and what this does not tell you</summary>
+            <p className="np-muted">
+              Only the SHA-256 fingerprint is sent: no file name, no file contents, no device and no account details.
+              A file that is on the list becomes a serious finding (and an email, if you switched on “Files and USB
+              drives”).
+            </p>
+            <p className="np-muted">
+              Not being on the list does not mean a file is safe: the list only knows malware that someone has already
+              reported.
+            </p>
+          </details>
+
           {canEdit && reputation.configured && (
             <div className="np-actions np-actions-inline">
               <button
                 type="button"
-                className="tpa-btn"
+                className="tpa-btn tpa-btn-sm"
                 disabled={busy}
                 onClick={() => void checkConnection()}
               >
@@ -667,6 +693,15 @@ const STYLES = `
 .np .np-day:disabled { opacity: 0.5; cursor: not-allowed; }
 .np .np-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0 16px; }
 .np .np-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.np .np-rep-status { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 14px; }
+.np .np-bar { width: 100%; height: 6px; border-radius: 999px; background: #1a2533; overflow: hidden; }
+.np .np-bar span { display: block; height: 100%; border-radius: 999px; background: #3fc28f; transition: width 0.3s; }
+.np .np-pill { padding: 2px 10px; border-radius: 999px; border: 1px solid; font-size: 0.8rem; font-weight: 600; }
+.np .np-pill-ok { border-color: rgba(63,194,143,0.4); background: rgba(63,194,143,0.12); color: #7fe0b8; }
+.np .np-pill-bad { border-color: rgba(240,106,106,0.5); background: rgba(240,106,106,0.14); color: #f5a39c; }
+.np .np-more { margin-top: 14px; color: #9aa8b6; font-size: 0.9rem; }
+.np .np-more summary { cursor: pointer; font-weight: 600; color: #c3cdd8; }
+.np .np-more summary:focus-visible { outline: 2px solid #3fc28f; outline-offset: 2px; }
 .np .np-toast { position: fixed; top: 76px; right: 24px; z-index: 70; display: flex; align-items: flex-start; gap: 12px; max-width: min(420px, calc(100vw - 32px)); padding: 12px 14px 12px 16px; border-radius: 12px; border: 1px solid var(--tp-line-strong, #2e3e52); background: var(--tp-raised, #172230); color: var(--tp-text, #e7edf3); line-height: 1.45; box-shadow: 0 16px 40px -12px rgba(0,0,0,0.7); }
 .np .np-toast-ok { border-color: #3fc28f; }
 .np .np-toast-error { border-color: var(--tp-danger-line, #4a2226); background: var(--tp-danger-bg, #2a1517); color: var(--tp-danger-text, #f5a39c); }

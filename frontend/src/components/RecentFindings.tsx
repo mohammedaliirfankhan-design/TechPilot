@@ -1,4 +1,4 @@
-// recent-findings-version: 2
+// recent-findings-version: 3
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { relativeTime } from "../pages/networkInsights";
@@ -37,6 +37,12 @@ type RecentFindingsProps = {
   totalDevices: number;
   onViewAll: () => void;
 };
+
+// "Download needs a look: setup.exe" -> the kind of finding, and what it is about.
+function splitTitle(title: string): { kind: string | null; subject: string } {
+  const match = /^([^:]{3,40}): (.+)$/.exec(title);
+  return match ? { kind: match[1], subject: match[2] } : { kind: null, subject: title };
+}
 
 function deviceLabel(finding: Finding): string {
   return finding.display_name || finding.hostname || finding.device_id;
@@ -180,7 +186,11 @@ function RecentFindings({
 
       {shown.length > 0 ? (
         <ul className="rf-list">
-          {shown.map((finding) => (
+          {shown.map((finding) => {
+            const { kind, subject } = splitTitle(finding.title);
+            const when = new Date(finding.occurred_at);
+
+            return (
             <li key={finding.id} className={finding.severity === "risk" ? "rf-risk" : undefined}>
               <span className="rf-mark" aria-hidden="true">
                 <svg
@@ -198,15 +208,24 @@ function RecentFindings({
               </span>
 
               <div className="rf-body">
-                <strong>{finding.title}</strong>
+                {(kind || finding.severity === "risk") && (
+                  <span className="rf-kind">
+                    {finding.severity === "risk" && <span className="rf-chip">Serious</span>}
+                    {kind}
+                  </span>
+                )}
+
+                <strong>{subject}</strong>
 
                 {finding.detail && (
                   <span className="rf-detail">{finding.detail}</span>
                 )}
 
                 <small>
-                  {deviceLabel(finding)} ·{" "}
-                  {relativeTime(new Date(finding.occurred_at), now)}
+                  <span className="rf-device">{deviceLabel(finding)}</span>
+                  <time dateTime={finding.occurred_at} title={when.toLocaleString()}>
+                    {relativeTime(when, now)}
+                  </time>
                 </small>
               </div>
 
@@ -228,7 +247,8 @@ function RecentFindings({
                 </button>
               )}
             </li>
-          ))}
+            );
+          })}
         </ul>
       ) : showDismissed ? (
         <p className="rf-note">No dismissed findings in the last 7 days.</p>
@@ -299,7 +319,11 @@ const STYLES = `
 .rf-card .rf-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 10px; background: rgba(233,180,76,0.14); color: #e9b44c; }
 .rf-card .rf-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
 .rf-card .rf-detail { color: #9aa8b6; font-size: 0.88rem; line-height: 1.4; }
-.rf-card .rf-body small { color: #6b7a8a; font-size: 0.78rem; }
+.rf-card .rf-body strong { font-size: 0.98rem; line-height: 1.35; }
+.rf-card .rf-kind { display: flex; align-items: center; gap: 8px; color: #9aa8b6; font-size: 0.76rem; font-weight: 600; letter-spacing: 0.02em; }
+.rf-card .rf-chip { padding: 1px 8px; border-radius: 999px; border: 1px solid rgba(240,106,106,0.5); background: rgba(240,106,106,0.14); color: #f5a39c; font-size: 0.72rem; }
+.rf-card .rf-body small { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 2px; color: #6b7a8a; font-size: 0.78rem; }
+.rf-card .rf-device { padding: 1px 8px; border-radius: 999px; background: rgba(255,255,255,0.06); color: #c3cdd8; font-weight: 600; }
 .rf-card .rf-clear { display: flex; align-items: center; gap: 10px; margin: 14px 0 0; color: #9aa8b6; line-height: 1.5; }
 .rf-card .rf-ok { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: rgba(63,194,143,0.14); color: #3fc28f; }
 .rf-card .rf-note { margin: 12px 0 0; color: #6b7a8a; font-size: 0.82rem; line-height: 1.5; }
