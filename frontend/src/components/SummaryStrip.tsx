@@ -1,4 +1,4 @@
-// summary-strip-version: 1
+// summary-strip-version: 2
 import { useOverview } from "../overview";
 
 type Target = "devices" | "network-security" | "file-activity";
@@ -66,9 +66,9 @@ function SummaryStrip({ token, firewallOff, onNavigate }: SummaryStripProps) {
       : `${items.length} things need a look`;
 
   return (
-    <section className={`tps tps-${tone}`} aria-label="Status summary">
-      <div className="tps-head">
-        <span className="tps-icon" aria-hidden="true">
+    <section className={`tpsum tpsum-${tone}`} aria-label="Status summary">
+      <div className="tpsum-head">
+        <span className="tpsum-icon" aria-hidden="true">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             {tone === "ok" ? <path d="M5 12.5l4.5 4.5L19 7.5" /> : <path d="M12 3l10 18H2zM12 10v4M12 17h.01" />}
           </svg>
@@ -84,10 +84,10 @@ function SummaryStrip({ token, firewallOff, onNavigate }: SummaryStripProps) {
       </div>
 
       {items.length > 0 && (
-        <ul className="tps-items">
+        <ul className="tpsum-items">
           {items.map((item) => (
             <li key={item.key}>
-              <button type="button" className={`tps-chip tps-chip-${item.tone}`} onClick={() => onNavigate(item.to)}>
+              <button type="button" className={`tpsum-chip tpsum-chip-${item.tone}`} onClick={() => onNavigate(item.to)}>
                 {item.text}
               </button>
             </li>
