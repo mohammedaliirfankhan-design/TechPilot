@@ -160,3 +160,17 @@ def test_reputation_connection(
 
     except file_reputation.ReputationError as error:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(error))
+
+@router.get("/whoami")
+def whoami(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Who is signed in, and are they the account owner? Used by the console sidebar."""
+    organization = _organization(db, current_user)
+    owner = owner_member(db, organization.id)
+
+    return {
+        "email": current_user.email,
+        "role": "owner" if owner is not None and owner[0] == current_user.id else "member",
+    }
