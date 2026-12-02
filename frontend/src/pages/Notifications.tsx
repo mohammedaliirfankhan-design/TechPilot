@@ -1,5 +1,7 @@
-// notifications-page: v2
+// notifications-page: v3
 import { useCallback, useEffect, useMemo, useState } from "react";
+
+const NOTICE_SECONDS = 6;
 
 const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL ||
@@ -182,6 +184,33 @@ function Notifications({ token }: NotificationsProps) {
 
   const zones = useMemo(() => timeZones(draft?.timezone ?? "Asia/Kolkata"), [draft?.timezone]);
 
+  // A success message fades away by itself; an error stays until it is closed or you act again.
+  useEffect(() => {
+    if (!notice || notice.kind !== "ok") {
+      return;
+    }
+
+    const timer = window.setTimeout(() => setNotice(null), NOTICE_SECONDS * 1000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  const hasUnsaved = Boolean(view && draft && view.can_edit && !sameSettings(draft, view.settings));
+
+  // Closing the tab with unsaved changes asks first.
+  useEffect(() => {
+    if (!hasUnsaved) {
+      return;
+    }
+
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [hasUnsaved]);
+
   if (loadError) {
     return (
       <div className="np">
@@ -301,11 +330,28 @@ function Notifications({ token }: NotificationsProps) {
 
   const reputation = view.reputation;
 
+  const discard = () => {
+    setDraft(view.settings);
+    setNotice(null);
+  };
+
   const testDisabled = !canEdit || !view.email.configured || dirty || busy || !view.sends_to;
 
   return (
     <div className="np">
       <style>{STYLES}</style>
+
+      {notice && (
+        <div
+          className={`np-toast ${notice.kind === "ok" ? "np-toast-ok" : "np-toast-error"}`}
+          role={notice.kind === "ok" ? "status" : "alert"}
+        >
+          <span>{notice.text}</span>
+          <button type="button" className="np-toast-close" aria-label="Dismiss this message" onClick={() => setNotice(null)}>
+            ×
+          </button>
+        </div>
+      )}
 
       {!canEdit && (
         <p className="np-banner">
@@ -368,6 +414,20 @@ function Notifications({ token }: NotificationsProps) {
               : "Leave empty to use your login email."}
           </small>
         </div>
+
+        {canEdit && (
+          <div className="np-actions np-actions-inline">
+            <button
+              type="button"
+              className="tpa-btn"
+              disabled={testDisabled}
+              title={dirty ? "Save your changes first, then send a test." : undefined}
+              onClick={() => void sendTest()}
+            >
+              {testing ? "Sending…" : "Send a test email"}
+            </button>
+          </div>
+        )}
       </section>
 
       <section className="tph-card np-card" aria-labelledby="np-kinds-title">
@@ -555,39 +615,19 @@ function Notifications({ token }: NotificationsProps) {
         </div>
       </section>
 
-      {notice && (
-        <p className={notice.kind === "ok" ? "np-ok" : "np-error"} role={notice.kind === "ok" ? "status" : "alert"}>
-          {notice.text}
-        </p>
-      )}
+      {canEdit && dirty && (
+        <div className="np-savebar" role="region" aria-label="Unsaved changes">
+          <p>You have unsaved changes.</p>
 
-      {canEdit && (
-        <div className="np-actions">
-          <button type="button" className="tpa-btn tpa-btn-primary" disabled={!dirty || busy} onClick={() => void save()}>
-            {saving ? "Saving…" : "Save changes"}
-          </button>
+          <div className="np-savebar-actions">
+            <button type="button" className="tpa-btn" disabled={busy} onClick={discard}>
+              Discard changes
+            </button>
 
-          <button
-            type="button"
-            className="tpa-btn"
-            disabled={!dirty || busy}
-            onClick={() => {
-              setDraft(view.settings);
-              setNotice(null);
-            }}
-          >
-            Discard changes
-          </button>
-
-          <button
-            type="button"
-            className="tpa-btn"
-            disabled={testDisabled}
-            title={dirty ? "Save your changes first, then send a test." : undefined}
-            onClick={() => void sendTest()}
-          >
-            {testing ? "Sending…" : "Send a test email"}
-          </button>
+            <button type="button" className="tpa-btn tpa-btn-primary" disabled={busy} onClick={() => void save()}>
+              {saving ? "Saving…" : "Save changes"}
+            </button>
+          </div>
         </div>
       )}
     </div>
@@ -627,6 +667,15 @@ const STYLES = `
 .np .np-day:disabled { opacity: 0.5; cursor: not-allowed; }
 .np .np-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0 16px; }
 .np .np-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.np .np-toast { position: fixed; top: 76px; right: 24px; z-index: 70; display: flex; align-items: flex-start; gap: 12px; max-width: min(420px, calc(100vw - 32px)); padding: 12px 14px 12px 16px; border-radius: 12px; border: 1px solid var(--tp-line-strong, #2e3e52); background: var(--tp-raised, #172230); color: var(--tp-text, #e7edf3); line-height: 1.45; box-shadow: 0 16px 40px -12px rgba(0,0,0,0.7); }
+.np .np-toast-ok { border-color: #3fc28f; }
+.np .np-toast-error { border-color: var(--tp-danger-line, #4a2226); background: var(--tp-danger-bg, #2a1517); color: var(--tp-danger-text, #f5a39c); }
+.np .np-toast-close { flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: inherit; font-size: 1.2rem; line-height: 1; cursor: pointer; }
+.np .np-toast-close:hover { background: rgba(255,255,255,0.08); }
+.np .np-savebar { position: sticky; bottom: 16px; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 12px 16px; flex-wrap: wrap; padding: 12px 16px; border-radius: 14px; border: 1px solid var(--tp-line-strong, #2e3e52); background: var(--tp-raised, #172230); box-shadow: 0 16px 40px -12px rgba(0,0,0,0.7); }
+.np .np-savebar p { margin: 0; font-weight: 600; }
+.np .np-savebar-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+@media (max-width: 640px) { .np .np-toast { top: 72px; right: 16px; left: 16px; max-width: none; } .np .np-savebar { bottom: 8px; } .np .np-savebar-actions { width: 100%; } .np .np-savebar-actions .tpa-btn { flex: 1; } }
 .np .np-actions-inline { margin-top: 14px; }
 .np .np-card .np-banner { margin-top: 12px; }
 `;

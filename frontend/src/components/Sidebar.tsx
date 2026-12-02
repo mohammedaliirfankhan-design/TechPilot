@@ -1,13 +1,17 @@
+// sidebar-version: 2
 import { useEffect } from "react";
 import type { ReactNode } from "react";
 
 import Logo from "./Logo";
+import { displayNameFromEmail, initialsFor } from "../account";
+import type { AccountRole } from "../account";
 
 type Page = "home" | "devices" | "network-security" | "file-activity" | "notifications";
 
 type SidebarProps = {
   page: Page;
   email: string;
+  role?: AccountRole | null;
   mobileOpen: boolean;
   onCloseMobile: () => void;
   onNavigate: (page: Page) => void;
@@ -97,6 +101,7 @@ function Icon({ children }: { children: ReactNode }) {
 function Sidebar({
   page,
   email,
+  role = null,
   mobileOpen,
   onCloseMobile,
   onNavigate,
@@ -128,7 +133,9 @@ function Sidebar({
     onCloseMobile();
   };
 
-  const initials = email.slice(0, 2).toUpperCase();
+  const name = displayNameFromEmail(email);
+  const initials = initialsFor(name);
+  const secondLine = role === "owner" ? "Owner" : role === "member" ? "Member" : email;
 
   return (
     <>
@@ -195,8 +202,9 @@ function Sidebar({
             <span className="tpa-avatar" aria-hidden="true">
               {initials}
             </span>
-            <span className="tpa-account-email" title={email}>
-              {email}
+            <span className="tpa-account-text" title={email}>
+              <span className="tpa-account-name">{name}</span>
+              <span className="tpa-account-role">{secondLine}</span>
             </span>
           </div>
 

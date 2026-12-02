@@ -73,7 +73,7 @@
   gap: 8px;
   min-height: 40px;
   padding: 9px 16px;
-  border: 1px solid transparent;
+  border: 1px solid var(--tp-line-strong);
   border-radius: var(--tp-radius-sm);
   background: transparent;
   color: var(--tp-text);
@@ -84,6 +84,7 @@
 }
 
 .tpa-btn-primary {
+  border-color: transparent;
   background: var(--tp-accent);
   color: var(--tp-accent-ink);
 }
@@ -732,4 +733,74 @@
 .tp-logo {
   display: block;
   flex-shrink: 0;
+}
+
+/* Buttons and account block (cosmetic v1) */
+
+/* One look for every button: .tpa-btn is the outlined default (secondary),
+   add .tpa-btn-primary for the main action, .tpa-btn-danger for a risky one,
+   .tpa-btn-danger-solid for the final confirm, .tpa-btn-sm for a smaller one.
+   :where() keeps the defaults weak so older tpp-* button classes still win. */
+.tpa-btn:where(:hover:not(:disabled)) {
+  background: var(--tp-raised);
+}
+
+.tpa-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.tpa-btn-primary:hover:disabled {
+  background: var(--tp-accent);
+}
+
+.tpa-btn-danger {
+  border-color: var(--tp-danger-line);
+  color: var(--tp-danger-text);
+}
+
+.tpa-btn-danger:hover:not(:disabled) {
+  background: var(--tp-danger-bg);
+}
+
+.tpa-btn-danger-solid,
+.tpa-btn.tpp-btn-danger-solid {
+  border-color: transparent;
+  background: var(--tp-danger-solid);
+  color: #ffffff;
+}
+
+.tpa-btn-danger-solid:hover:not(:disabled) {
+  background: #d24b43;
+}
+
+.tpa-btn-sm {
+  min-height: 32px;
+  padding: 5px 12px;
+  font-size: 13px;
+}
+
+/* Sidebar account: a name with Owner / Member under it */
+.tpa-account-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.tpa-account-name {
+  overflow: hidden;
+  color: var(--tp-text);
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tpa-account-role {
+  overflow: hidden;
+  color: var(--tp-text-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

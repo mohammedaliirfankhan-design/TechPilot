@@ -30,6 +30,9 @@ import type {
 import "./tokens.css";
 import "./shell.css";
 
+import { fetchAccountRole } from "./account";
+import type { AccountRole } from "./account";
+
 type Page = "home" | "devices" | "network-security" | "file-activity" | "notifications";
 
 type AuthScreen =
@@ -96,6 +99,31 @@ function App() {
 
   const [navOpen, setNavOpen] =
     useState(false);
+
+  const [role, setRole] =
+    useState<AccountRole | null>(null);
+
+  const signedIn = Boolean(token && currentUser);
+
+  // Owner or Member, shown under your name in the sidebar. Any problem: no role line.
+  useEffect(() => {
+    if (!token || !signedIn) {
+      setRole(null);
+      return;
+    }
+
+    let cancelled = false;
+
+    void fetchAccountRole(token).then((value) => {
+      if (!cancelled) {
+        setRole(value);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [token, signedIn]);
 
   useEffect(() => {
     let cancelled = false;
@@ -342,6 +370,7 @@ function App() {
       <Sidebar
         page={page}
         email={currentUser.email}
+        role={role}
         mobileOpen={navOpen}
         onCloseMobile={closeNav}
         onNavigate={handleNavigate}
