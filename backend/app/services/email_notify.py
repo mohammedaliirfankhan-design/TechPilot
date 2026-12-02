@@ -471,6 +471,7 @@ def notify_pending(session_factory: Callable[[], Any], now: datetime | None = No
 
     waiting = (
         FileFinding.notified_at.is_(None),
+        FileFinding.dismissed_at.is_(None),
         FileFinding.notify_attempts < max_attempts,
         FileFinding.updated_at <= now - timedelta(seconds=quiet),
         FileFinding.created_at >= now - max_age,

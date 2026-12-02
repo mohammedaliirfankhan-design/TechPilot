@@ -601,6 +601,7 @@ def list_file_findings(
     hours: int = Query(24 * 7, ge=1, le=24 * 90),
     device_id: str | None = Query(None),
     limit: int = Query(50, ge=1, le=200),
+    view: str = Query("active", pattern="^(active|dismissed|all)$"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -646,6 +647,18 @@ def list_file_findings(
         # Tells the console whether "no findings" really means "all clear".
         reports_files = has_events or _agent_reports_files(agent.agent_version)
 
+    dismissed_total = (
+        db.query(func.count(FileFinding.id))
+        .filter(*filters, FileFinding.dismissed_at.isnot(None))
+        .scalar()
+        or 0
+    )
+
+    if view == "active":
+        filters.append(FileFinding.dismissed_at.is_(None))
+    elif view == "dismissed":
+        filters.append(FileFinding.dismissed_at.isnot(None))
+
     total = db.query(func.count(FileFinding.id)).filter(*filters).scalar() or 0
 
     rows = (
@@ -660,6 +673,7 @@ def list_file_findings(
     return {
         "hours": hours,
         "total": total,
+        "dismissed_total": dismissed_total,
         "device_reports_files": reports_files,
         "findings": [
             {
@@ -675,6 +689,7 @@ def list_file_findings(
                 "occurred_at": finding.last_seen_at,
                 "occurrences": finding.occurrences,
                 "emailed": finding.notified_at is not None,
+                "dismissed": finding.dismissed_at is not None,
             }
             for finding, hostname, display_name in rows
         ],
@@ -733,3 +748,92 @@ def send_notification_test(
             ),
             detail=str(error),
         )
+
+
+# =========================================================
+# CONSOLE: DISMISS FINDINGS
+# =========================================================
+# Dismissing hides a finding from the lists and stops its email. Any member
+# of the organization can do it; who and when is recorded. A dismissed finding
+# is kept, so the same events arriving again do not bring it back.
+
+def _finding_in_organization(db: Session, organization_id: int, finding_id: int) -> FileFinding:
+    finding = (
+        db.query(FileFinding)
+        .filter(
+            FileFinding.id == finding_id,
+            FileFinding.organization_id == organization_id,
+        )
+        .first()
+    )
+
+    if finding is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Finding not found.",
+        )
+
+    return finding
+
+
+@router.post("/findings/dismiss-all")
+def dismiss_all_findings(
+    device_id: str | None = Query(None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Dismiss every open finding of the account (or of one device)."""
+    organization = _require_user_organization(db, current_user)
+
+    query = db.query(FileFinding).filter(
+        FileFinding.organization_id == organization.id,
+        FileFinding.dismissed_at.is_(None),
+    )
+
+    if device_id is not None:
+        query = query.filter(FileFinding.device_id == device_id)
+
+    count = query.update(
+        {
+            FileFinding.dismissed_at: datetime.now(timezone.utc),
+            FileFinding.dismissed_by_user_id: current_user.id,
+        },
+        synchronize_session=False,
+    )
+    db.commit()
+
+    return {"dismissed": count}
+
+
+@router.post("/findings/{finding_id}/dismiss")
+def dismiss_finding(
+    finding_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    organization = _require_user_organization(db, current_user)
+    finding = _finding_in_organization(db, organization.id, finding_id)
+
+    if finding.dismissed_at is None:
+        finding.dismissed_at = datetime.now(timezone.utc)
+        finding.dismissed_by_user_id = current_user.id
+        db.commit()
+
+    return {"id": finding.id, "dismissed": True}
+
+
+@router.post("/findings/{finding_id}/restore")
+def restore_finding(
+    finding_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    organization = _require_user_organization(db, current_user)
+    finding = _finding_in_organization(db, organization.id, finding_id)
+
+    if finding.dismissed_at is not None:
+        finding.dismissed_at = None
+        finding.dismissed_by_user_id = None
+        db.commit()
+
+    return {"id": finding.id, "dismissed": False}

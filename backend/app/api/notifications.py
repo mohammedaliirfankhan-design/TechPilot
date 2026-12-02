@@ -13,6 +13,7 @@ from app.database import get_db
 from app.models.user import User
 from app.services.device_alerts import start_device_alerts
 from app.services.email_notify import EmailError, TooSoon, email_status, send_test_email
+from app.services import file_reputation
 from app.services.notification_settings import (
     SettingsError,
     get_settings,
@@ -34,6 +35,10 @@ router = APIRouter(
 # Check devices for firewall, dangerous-site and quiet-PC alerts in the background,
 # for accounts whose owner switched those alerts on.
 start_device_alerts()
+
+# Check downloaded files against the public malware list, for accounts whose owner
+# switched that on and only if the server has a key.
+file_reputation.start_reputation_checker()
 
 
 def _organization(db: Session, user: User):
@@ -76,6 +81,7 @@ def _view(db: Session, organization_id: int, user: User) -> dict:
             "last_sent_at": mail["last_sent_at"],
             "last_error": mail["last_error"] if can_edit else None,
         },
+        "reputation": file_reputation.status_for(db, organization_id, settings.reputation_enabled, can_edit),
     }
 
 
@@ -135,3 +141,22 @@ def send_notification_test_email(
             status_code=status.HTTP_400_BAD_REQUEST if not_ready else status.HTTP_502_BAD_GATEWAY,
             detail=str(error),
         )
+
+
+@router.post("/reputation/test")
+def test_reputation_connection(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Check that the server's MalwareBazaar key and connection work."""
+    organization = _organization(db, current_user)
+    _owner_only(db, organization.id, current_user)
+
+    try:
+        return file_reputation.test_connection()
+
+    except file_reputation.TooSoon as error:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(error))
+
+    except file_reputation.ReputationError as error:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(error))

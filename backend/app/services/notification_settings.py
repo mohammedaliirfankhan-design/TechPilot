@@ -1,4 +1,4 @@
-# notification-settings-version: 1
+# notification-settings-version: 2
 """
 Who gets alert emails, which kinds, and when "working hours" apply.
 
@@ -28,6 +28,7 @@ RULE_CATEGORY = {
     "risky_download": "files",
     "usb_program_copied": "files",
     "usb_bulk_copy": "files",
+    "known_malware": "files",
     "firewall_off": "firewall",
     "dangerous_site": "websites",
     "device_offline": "offline",
@@ -60,6 +61,7 @@ class Settings:
     work_start: str = DEFAULT_WORK_START
     work_end: str = DEFAULT_WORK_END
     offline_minutes: int = DEFAULT_OFFLINE_MINUTES
+    reputation_enabled: bool = False
 
     def zone(self) -> tzinfo:
         try:
@@ -81,6 +83,7 @@ class Settings:
             "work_start": self.work_start,
             "work_end": self.work_end,
             "offline_minutes": self.offline_minutes,
+            "reputation_enabled": self.reputation_enabled,
         }
 
 
@@ -105,6 +108,7 @@ def _from_row(row: NotificationSettings) -> Settings:
         work_start=row.work_start or DEFAULT_WORK_START,
         work_end=row.work_end or DEFAULT_WORK_END,
         offline_minutes=row.offline_minutes or DEFAULT_OFFLINE_MINUTES,
+        reputation_enabled=bool(row.reputation_enabled),
     )
 
 
@@ -138,12 +142,18 @@ def validate_update(current: Settings, payload: dict) -> Settings:
         work_start=current.work_start,
         work_end=current.work_end,
         offline_minutes=current.offline_minutes,
+        reputation_enabled=current.reputation_enabled,
     )
 
     if "email_enabled" in payload:
         if not isinstance(payload["email_enabled"], bool):
             raise SettingsError("Email alerts must be switched on or off.")
         new.email_enabled = payload["email_enabled"]
+
+    if "reputation_enabled" in payload:
+        if not isinstance(payload["reputation_enabled"], bool):
+            raise SettingsError("The malware check must be switched on or off.")
+        new.reputation_enabled = payload["reputation_enabled"]
 
     if "notify_email" in payload:
         value = payload["notify_email"]
@@ -225,6 +235,7 @@ def save_settings(db: Session, settings: Settings, updated_by_user_id: int | Non
     row.work_start = settings.work_start
     row.work_end = settings.work_end
     row.offline_minutes = settings.offline_minutes
+    row.reputation_enabled = settings.reputation_enabled
     row.updated_by_user_id = updated_by_user_id
 
     db.commit()

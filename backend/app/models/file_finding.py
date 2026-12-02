@@ -54,10 +54,10 @@ class FileFinding(Base):
         nullable=False,
     )
 
-    # risky_download | usb_program_copied | usb_bulk_copy
+    # risky_download | usb_program_copied | usb_bulk_copy | known_malware | ...
     rule: Mapped[str] = mapped_column(String(40), nullable=False)
 
-    # "warn" for now; "risk" is reserved for future, more serious rules.
+    # "warn" for most rules; "risk" for the serious ones (known malware).
     severity: Mapped[str] = mapped_column(
         String(10), nullable=False, default="warn", server_default="warn"
     )
@@ -98,3 +98,14 @@ class FileFinding(Base):
     )
 
     notify_error: Mapped[str | None] = mapped_column(String(300), nullable=True)
+
+    # "Dismiss" hides a finding from the lists and stops its email. The finding
+    # stays in the table (it is cleaned up with the others), so it is not
+    # recreated when the same events arrive again.
+    dismissed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    dismissed_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )

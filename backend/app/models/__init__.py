@@ -17,6 +17,7 @@ from app.models.firewall_posture import FirewallPosture
 from app.models.file_event import FileEvent
 from app.models.file_finding import FileFinding
 from app.models.notification_settings import NotificationSettings
+from app.models.file_reputation import FileReputation
 
 __all__ = [
     "User",
@@ -38,4 +39,5 @@ __all__ = [
     "FileEvent",
     "FileFinding",
     "NotificationSettings",
+    "FileReputation",
 ]
