@@ -804,3 +804,153 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Status dots, sidebar badges and the Home summary (cosmetic v2) */
+
+.tpa-dot {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 9px;
+  height: 9px;
+  margin-right: 8px;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+
+.tpa-dot.is-online {
+  background: var(--tp-accent);
+  box-shadow: 0 0 0 3px var(--tp-accent-soft);
+}
+
+.tpa-dot.is-offline {
+  background: transparent;
+  border: 2px solid var(--tp-text-muted);
+}
+
+.tpa-nav-badge {
+  min-width: 22px;
+  margin-left: auto;
+  padding: 1px 7px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.tpa-nav-badge-warn {
+  border-color: var(--tp-warn-line);
+  background: var(--tp-warn-bg);
+  color: var(--tp-warn-text);
+}
+
+.tpa-nav-badge-danger {
+  border-color: var(--tp-danger-line);
+  background: var(--tp-danger-bg);
+  color: var(--tp-danger-text);
+}
+
+.tps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  padding: 16px 20px;
+  border: 1px solid var(--tp-line);
+  border-radius: var(--tp-radius-md);
+  background: var(--tp-surface);
+}
+
+.tps-ok {
+  border-color: rgba(63, 194, 143, 0.35);
+}
+
+.tps-warn {
+  border-color: var(--tp-warn-line);
+}
+
+.tps-danger {
+  border-color: var(--tp-danger-line);
+}
+
+.tps-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.tps-head strong {
+  font-size: 16px;
+}
+
+.tps-head p {
+  margin: 2px 0 0;
+  color: var(--tp-text-soft);
+  font-size: 14px;
+}
+
+.tps-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+}
+
+.tps-ok .tps-icon {
+  background: var(--tp-accent-soft);
+  color: var(--tp-accent-text);
+}
+
+.tps-warn .tps-icon {
+  background: var(--tp-warn-bg);
+  color: var(--tp-warn-text);
+}
+
+.tps-danger .tps-icon {
+  background: var(--tp-danger-bg);
+  color: var(--tp-danger-text);
+}
+
+.tps-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tps-chip {
+  padding: 6px 12px;
+  border: 1px solid;
+  border-radius: 999px;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tps-chip-warn {
+  border-color: var(--tp-warn-line);
+  color: var(--tp-warn-text);
+}
+
+.tps-chip-warn:hover {
+  background: var(--tp-warn-bg);
+}
+
+.tps-chip-danger {
+  border-color: var(--tp-danger-line);
+  color: var(--tp-danger-text);
+}
+
+.tps-chip-danger:hover {
+  background: var(--tp-danger-bg);
+}

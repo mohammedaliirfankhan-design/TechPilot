@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 
 import { getAgents, type Agent } from "../api";
 import RecentFindings from "../components/RecentFindings";
+import StatusDot from "../components/StatusDot";
+import SummaryStrip from "../components/SummaryStrip";
 import {
   LATEST_AGENT_VERSION,
   deviceName,
@@ -100,6 +102,12 @@ function Home({ token, onNavigate, onOpenDevice }: HomeProps) {
 
   return (
     <div className="tph">
+      <SummaryStrip
+        token={token}
+        firewallOff={overview?.firewall_disabled_snapshots ?? 0}
+        onNavigate={onNavigate}
+      />
+
       {/* ================= STATS ================= */}
       <section className="tph-stats" aria-label="Overview">
         <div className="tph-stat">
@@ -221,7 +229,10 @@ function Home({ token, onNavigate, onOpenDevice }: HomeProps) {
                             className="tph-device"
                             onClick={() => onOpenDevice(agent.device_id)}
                           >
-                            <strong>{deviceName(agent)}</strong>
+                            <strong>
+<StatusDot token={token} deviceId={agent.device_id} />
+{deviceName(agent)}
+</strong>
                             <span>
                               {agent.display_name
                                 ? `${agent.hostname} · ${agent.device_id}`

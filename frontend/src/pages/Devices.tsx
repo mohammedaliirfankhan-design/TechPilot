@@ -20,6 +20,8 @@ import {
   isOlderVersion,
 } from "../lib/agentVersion";
 
+import StatusDot from "../components/StatusDot";
+
 import "../pages.css";
 
 type DevicesProps = {
@@ -296,7 +298,10 @@ function Devices({
                           onDeviceSelect?.(agent.device_id);
                         }}
                       >
-                        <strong>{deviceName(agent)}</strong>
+                        <strong>
+<StatusDot token={token} deviceId={agent.device_id} />
+{deviceName(agent)}
+</strong>
                         <span>
                           {agent.display_name
                             ? `${agent.hostname} · ${agent.device_id}`

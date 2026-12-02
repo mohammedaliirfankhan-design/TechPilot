@@ -31,6 +31,7 @@ import "./tokens.css";
 import "./shell.css";
 
 import { fetchAccountRole } from "./account";
+import { badgesFromOverview, useOverview } from "./overview";
 import type { AccountRole } from "./account";
 
 type Page = "home" | "devices" | "network-security" | "file-activity" | "notifications";
@@ -124,6 +125,9 @@ function App() {
       cancelled = true;
     };
   }, [token, signedIn]);
+
+  // PCs offline and open findings, shown as small numbers in the sidebar.
+  const overview = useOverview(signedIn ? token : null);
 
   useEffect(() => {
     let cancelled = false;
@@ -371,6 +375,7 @@ function App() {
         page={page}
         email={currentUser.email}
         role={role}
+        badges={badgesFromOverview(overview)}
         mobileOpen={navOpen}
         onCloseMobile={closeNav}
         onNavigate={handleNavigate}

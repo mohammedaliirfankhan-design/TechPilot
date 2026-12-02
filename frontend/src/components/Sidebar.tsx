@@ -1,10 +1,11 @@
-// sidebar-version: 2
+// sidebar-version: 3
 import { useEffect } from "react";
 import type { ReactNode } from "react";
 
 import Logo from "./Logo";
 import { displayNameFromEmail, initialsFor } from "../account";
 import type { AccountRole } from "../account";
+import type { NavBadge } from "../overview";
 
 type Page = "home" | "devices" | "network-security" | "file-activity" | "notifications";
 
@@ -12,6 +13,8 @@ type SidebarProps = {
   page: Page;
   email: string;
   role?: AccountRole | null;
+  // Small numbers on menu items, for example PCs that are offline.
+  badges?: Partial<Record<Page, NavBadge>>;
   mobileOpen: boolean;
   onCloseMobile: () => void;
   onNavigate: (page: Page) => void;
@@ -102,6 +105,7 @@ function Sidebar({
   page,
   email,
   role = null,
+  badges = {},
   mobileOpen,
   onCloseMobile,
   onNavigate,
@@ -181,6 +185,7 @@ function Sidebar({
 
           {NAVIGATION.map((item) => {
             const active = page === item.key;
+            const badge = badges[item.key];
 
             return (
               <button
@@ -192,6 +197,12 @@ function Sidebar({
               >
                 <Icon>{item.icon}</Icon>
                 <span>{item.label}</span>
+                {badge && (
+                  <span className={`tpa-nav-badge tpa-nav-badge-${badge.tone}`} title={badge.label}>
+                    {badge.count > 99 ? "99+" : badge.count}
+                    <span className="tpa-sr-only"> ({badge.label})</span>
+                  </span>
+                )}
               </button>
             );
           })}
