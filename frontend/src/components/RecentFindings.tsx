@@ -1,5 +1,5 @@
-// recent-findings-version: 1
-import { useEffect, useState } from "react";
+// recent-findings-version: 2
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { relativeTime } from "../pages/networkInsights";
 
@@ -16,6 +16,7 @@ type Finding = {
   device_id: string;
   hostname?: string | null;
   display_name?: string | null;
+  severity?: string;
   title: string;
   detail: string | null;
   occurred_at: string;
@@ -23,6 +24,8 @@ type Finding = {
 
 type FindingsResponse = {
   total: number;
+  // How many findings in the same period were dismissed. Absent on an older server.
+  dismissed_total?: number;
   findings: Finding[];
 };
 
@@ -47,33 +50,41 @@ function RecentFindings({
 }: RecentFindingsProps) {
   const [report, setReport] = useState<FindingsResponse | null>(null);
   const [now, setNow] = useState(() => new Date());
+  const [showDismissed, setShowDismissed] = useState(false);
+  const [confirmAll, setConfirmAll] = useState(false);
+  const [working, setWorking] = useState<number | "all" | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  // A slow answer for the view we just left must not overwrite the current one.
+  const latest = useRef(0);
+
+  const load = useCallback(async () => {
+    const ticket = ++latest.current;
+    const view = showDismissed ? "dismissed" : "active";
+
+    try {
+      const response = await fetch(
+        `${API_BASE_URL}/api/v1/security/files/findings?hours=168&limit=${SHOWN}&view=${view}`,
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
+
+      if (!response.ok) {
+        return;
+      }
+
+      const data = (await response.json()) as FindingsResponse;
+
+      if (ticket === latest.current) {
+        setReport(data);
+        setNow(new Date());
+      }
+    } catch {
+      // Keep whatever is already shown. This card is optional: an older
+      // backend or a network hiccup must never disturb the Home page.
+    }
+  }, [token, showDismissed]);
 
   useEffect(() => {
-    let cancelled = false;
-
-    const load = async () => {
-      try {
-        const response = await fetch(
-          `${API_BASE_URL}/api/v1/security/files/findings?hours=168&limit=${SHOWN}`,
-          { headers: { Authorization: `Bearer ${token}` } },
-        );
-
-        if (!response.ok) {
-          return;
-        }
-
-        const data = (await response.json()) as FindingsResponse;
-
-        if (!cancelled) {
-          setReport(data);
-          setNow(new Date());
-        }
-      } catch {
-        // Keep whatever is already shown. This card is optional: an older
-        // backend or a network hiccup must never disturb the Home page.
-      }
-    };
-
     void load();
 
     const timer = window.setInterval(() => {
@@ -81,10 +92,33 @@ function RecentFindings({
     }, REFRESH_MS);
 
     return () => {
-      cancelled = true;
       window.clearInterval(timer);
     };
-  }, [token]);
+  }, [load]);
+
+  const act = async (path: string, which: number | "all", failure: string) => {
+    setWorking(which);
+    setProblem(null);
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/v1/security/files/findings/${path}`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      if (!response.ok) {
+        setProblem(failure);
+        return;
+      }
+
+      await load();
+    } catch {
+      setProblem(failure);
+    } finally {
+      setWorking(null);
+      setConfirmAll(false);
+    }
+  };
 
   if (!report) {
     return null;
@@ -92,10 +126,13 @@ function RecentFindings({
 
   const shown = report.findings.slice(0, SHOWN);
   const more = report.total - shown.length;
+  const dismissedTotal = report.dismissed_total ?? 0;
+  // An older server has no Dismiss; its answers carry no dismissed_total.
+  const canDismiss = report.dismissed_total !== undefined;
   const partlyCovered = totalDevices > 0 && coveredDevices < totalDevices;
 
   // Nothing to show and no device that could have reported something.
-  if (shown.length === 0 && coveredDevices === 0 && totalDevices === 0) {
+  if (shown.length === 0 && coveredDevices === 0 && totalDevices === 0 && dismissedTotal === 0) {
     return null;
   }
 
@@ -104,16 +141,47 @@ function RecentFindings({
       <style>{STYLES}</style>
 
       <div className="tph-card-head">
-        <h2 id="rf-title">Recent findings</h2>
+        <h2 id="rf-title">{showDismissed ? "Dismissed findings" : "Recent findings"}</h2>
         <button type="button" className="tph-link" onClick={onViewAll}>
           Open Files &amp; downloads
         </button>
       </div>
 
+      {problem && (
+        <p className="rf-problem" role="alert">
+          {problem}
+        </p>
+      )}
+
+      {canDismiss && !showDismissed && report.total >= 2 && (
+        <div className="rf-bulk">
+          {confirmAll ? (
+            <>
+              <span>Dismiss all {report.total} findings?</span>
+              <button
+                type="button"
+                className="rf-btn rf-btn-strong"
+                disabled={working !== null}
+                onClick={() => void act("dismiss-all", "all", "Could not dismiss the findings. Try again.")}
+              >
+                {working === "all" ? "Dismissing…" : "Yes, dismiss all"}
+              </button>
+              <button type="button" className="rf-btn" onClick={() => setConfirmAll(false)}>
+                Cancel
+              </button>
+            </>
+          ) : (
+            <button type="button" className="rf-btn" onClick={() => setConfirmAll(true)}>
+              Dismiss all
+            </button>
+          )}
+        </div>
+      )}
+
       {shown.length > 0 ? (
         <ul className="rf-list">
           {shown.map((finding) => (
-            <li key={finding.id}>
+            <li key={finding.id} className={finding.severity === "risk" ? "rf-risk" : undefined}>
               <span className="rf-mark" aria-hidden="true">
                 <svg
                   width="18"
@@ -141,9 +209,29 @@ function RecentFindings({
                   {relativeTime(new Date(finding.occurred_at), now)}
                 </small>
               </div>
+
+              {canDismiss && (
+                <button
+                  type="button"
+                  className="rf-btn rf-row-btn"
+                  disabled={working !== null}
+                  aria-label={`${showDismissed ? "Restore" : "Dismiss"}: ${finding.title}`}
+                  onClick={() =>
+                    void act(
+                      `${finding.id}/${showDismissed ? "restore" : "dismiss"}`,
+                      finding.id,
+                      showDismissed ? "Could not restore the finding. Try again." : "Could not dismiss the finding. Try again.",
+                    )
+                  }
+                >
+                  {working === finding.id ? "…" : showDismissed ? "Restore" : "Dismiss"}
+                </button>
+              )}
             </li>
           ))}
         </ul>
+      ) : showDismissed ? (
+        <p className="rf-note">No dismissed findings in the last 7 days.</p>
       ) : coveredDevices > 0 ? (
         <p className="rf-clear">
           <span className="rf-ok" aria-hidden="true">
@@ -160,8 +248,9 @@ function RecentFindings({
               <path d="M5 12.5l4.5 4.5L19 7.5" />
             </svg>
           </span>
-          Nothing needs a look. No risky downloads or USB copies in the last 7
-          days.
+          {dismissedTotal > 0
+            ? "Nothing open. Findings you dismissed are hidden."
+            : "Nothing needs a look. No risky downloads or USB copies in the last 7 days."}
         </p>
       ) : (
         <p className="rf-note">
@@ -176,7 +265,21 @@ function RecentFindings({
         </button>
       )}
 
-      {partlyCovered && coveredDevices > 0 && (
+      {canDismiss && (showDismissed || dismissedTotal > 0) && (
+        <button
+          type="button"
+          className="tph-link rf-more"
+          onClick={() => {
+            setShowDismissed(!showDismissed);
+            setConfirmAll(false);
+            setProblem(null);
+          }}
+        >
+          {showDismissed ? "Back to open findings" : `Show dismissed (${dismissedTotal})`}
+        </button>
+      )}
+
+      {partlyCovered && coveredDevices > 0 && !showDismissed && (
         <p className="rf-note">
           Only {coveredDevices} of {totalDevices} devices report downloads and
           USB activity. Update the others to agent 1.5.0 or newer to include
@@ -201,4 +304,15 @@ const STYLES = `
 .rf-card .rf-ok { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: rgba(63,194,143,0.14); color: #3fc28f; }
 .rf-card .rf-note { margin: 12px 0 0; color: #6b7a8a; font-size: 0.82rem; line-height: 1.5; }
 .rf-card .rf-more { margin-top: 12px; }
+.rf-card .rf-list li { align-items: flex-start; }
+.rf-card .rf-body { flex: 1; }
+.rf-card .rf-list li.rf-risk { border-color: rgba(240,106,106,0.45); }
+.rf-card .rf-risk .rf-mark { background: rgba(240,106,106,0.16); color: #f06a6a; }
+.rf-card .rf-btn { flex: none; padding: 6px 12px; border-radius: 9px; border: 1px solid #2a3a4c; background: #0b1118; color: #c3cdd8; font: inherit; font-size: 0.82rem; cursor: pointer; }
+.rf-card .rf-btn:hover:not(:disabled) { border-color: #3fc28f; color: #3fc28f; }
+.rf-card .rf-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.rf-card .rf-btn:focus-visible { outline: 2px solid #3fc28f; outline-offset: 2px; }
+.rf-card .rf-btn-strong { border-color: rgba(240,106,106,0.6); color: #f08a8a; }
+.rf-card .rf-bulk { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 12px; color: #9aa8b6; font-size: 0.88rem; }
+.rf-card .rf-problem { margin: 12px 0 0; color: #f08a8a; font-size: 0.88rem; }
 `;

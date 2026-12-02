@@ -1,4 +1,4 @@
-// file-findings-ui-version: 1
+// file-findings-ui-version: 2
 import type { Severity, Verdict } from "./networkInsights";
 
 const API_BASE_URL = (
@@ -23,6 +23,8 @@ export type FileFinding = {
   occurred_at: string;
   occurrences: number;
   emailed: boolean;
+  // Absent on a server without the Dismiss feature.
+  dismissed?: boolean;
 };
 
 export type FileFindingsReport = {
@@ -136,8 +138,20 @@ export function mergeFileFindings(
   const downloads = report.findings.filter((f) => f.rule === "risky_download");
   const programs = report.findings.filter((f) => f.rule === "usb_program_copied");
   const bulk = report.findings.filter((f) => f.rule === "usb_bulk_copy");
+  const malware = report.findings.filter((f) => f.rule === "known_malware");
 
   const added: ProblemLike[] = [];
+
+  if (malware.length > 0) {
+    added.push({
+      severity: "warn",
+      title:
+        malware.length === 1
+          ? "A file on the known-malware list was found"
+          : `${malware.length} files on the known-malware list were found`,
+      detail: namesOf(malware),
+    });
+  }
 
   if (downloads.length > 0) {
     added.push({
@@ -177,11 +191,12 @@ export function mergeFileFindings(
 
   const goodNews = [...base.goodNews];
 
-  if (downloads.length === 0) {
+  // Never claim "no risky ..." next to a known-malware file.
+  if (downloads.length === 0 && malware.length === 0) {
     goodNews.push("No risky downloads");
   }
 
-  if (programs.length === 0 && bulk.length === 0) {
+  if (programs.length === 0 && bulk.length === 0 && malware.length === 0) {
     goodNews.push("No risky USB copies");
   }
 

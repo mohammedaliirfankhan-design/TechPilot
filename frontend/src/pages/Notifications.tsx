@@ -1,4 +1,4 @@
-// notifications-page: v1
+// notifications-page: v2
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 const API_BASE_URL = (
@@ -17,6 +17,7 @@ type Settings = {
   work_start: string;
   work_end: string;
   offline_minutes: number;
+  reputation_enabled: boolean;
 };
 
 type View = {
@@ -29,6 +30,16 @@ type View = {
     last_sent_at: string | null;
     last_error: string | null;
   };
+  // Absent on a server that has not been updated yet.
+  reputation?: {
+    configured: boolean;
+    enabled: boolean;
+    files_seen: number;
+    files_checked: number;
+    last_checked_at: string | null;
+    known_malware_found: number;
+    last_error: string | null;
+  };
 };
 
 type NotificationsProps = {
@@ -39,7 +50,7 @@ const KINDS: { key: Category; title: string; text: string }[] = [
   {
     key: "files",
     title: "Files and USB drives",
-    text: "A risky download, a program or script copied to a USB drive, or a large copy to a USB drive.",
+    text: "A risky download, a file known to be malware, a program or script copied to a USB drive, or a large copy to a USB drive.",
   },
   {
     key: "firewall",
@@ -133,6 +144,7 @@ function Notifications({ token }: NotificationsProps) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [checking, setChecking] = useState(false);
   const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
 
   const headers = useMemo(
@@ -195,7 +207,7 @@ function Notifications({ token }: NotificationsProps) {
 
   const canEdit = view.can_edit;
   const dirty = !sameSettings(draft, view.settings);
-  const busy = saving || testing;
+  const busy = saving || testing || checking;
 
   const change = (patch: Partial<Settings>) => {
     setNotice(null);
@@ -266,6 +278,28 @@ function Notifications({ token }: NotificationsProps) {
       setTesting(false);
     }
   };
+
+  const checkConnection = async () => {
+    setChecking(true);
+    setNotice(null);
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/v1/notifications/reputation/test`, { method: "POST", headers });
+
+      if (!response.ok) {
+        setNotice({ kind: "error", text: await readMessage(response, "The connection test failed.") });
+        return;
+      }
+
+      setNotice({ kind: "ok", text: "The connection to the malware list works." });
+    } catch {
+      setNotice({ kind: "error", text: "Could not reach the server." });
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  const reputation = view.reputation;
 
   const testDisabled = !canEdit || !view.email.configured || dirty || busy || !view.sends_to;
 
@@ -365,6 +399,75 @@ function Notifications({ token }: NotificationsProps) {
           ))}
         </ul>
       </section>
+
+      {reputation && (
+        <section className="tph-card np-card" aria-labelledby="np-rep-title">
+          <div className="np-row">
+            <div>
+              <h2 id="np-rep-title">Check downloads against a known-malware list</h2>
+              <p className="np-muted">
+                Optional. When on, the fingerprint (SHA-256) of each downloaded file is compared with MalwareBazaar,
+                a free public list of known malware run by abuse.ch. Only the fingerprint is sent: no file name, no
+                file contents, no device and no account details. A file that is on the list becomes a serious finding
+                (and an email, if you switched on “Files and USB drives”).
+              </p>
+            </div>
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={draft.reputation_enabled}
+              aria-label="Check downloads against a known-malware list"
+              className={`np-switch ${draft.reputation_enabled ? "is-on" : ""}`}
+              disabled={!canEdit || busy}
+              onClick={() => change({ reputation_enabled: !draft.reputation_enabled })}
+            >
+              <span />
+            </button>
+          </div>
+
+          <p className="np-muted">
+            Not being on the list does not mean a file is safe: the list only knows malware that someone has already
+            reported.
+          </p>
+
+          {!reputation.configured && (
+            <p className="np-banner">
+              The server has no key for this list yet, so nothing is checked. The administrator adds it once
+              (a free key from auth.abuse.ch).
+            </p>
+          )}
+
+          {reputation.configured && reputation.enabled && (
+            <p className="np-muted">
+              {reputation.files_seen === 0
+                ? "No downloaded files from the last 7 days to check yet."
+                : `${reputation.files_checked} of ${reputation.files_seen} recent files checked`}
+              {reputation.last_checked_at ? ` · last check ${new Date(reputation.last_checked_at).toLocaleString()}` : ""}
+              {reputation.known_malware_found > 0 ? ` · ${reputation.known_malware_found} known malware found` : ""}
+            </p>
+          )}
+
+          {canEdit && reputation.last_error && (
+            <p className="np-banner np-banner-warn" role="alert">
+              The last check could not finish: {reputation.last_error}
+            </p>
+          )}
+
+          {canEdit && reputation.configured && (
+            <div className="np-actions np-actions-inline">
+              <button
+                type="button"
+                className="tpa-btn"
+                disabled={busy}
+                onClick={() => void checkConnection()}
+              >
+                {checking ? "Testing…" : "Test the connection"}
+              </button>
+            </div>
+          )}
+        </section>
+      )}
 
       <section className="tph-card np-card" aria-labelledby="np-hours-title">
         <h2 id="np-hours-title">Working hours</h2>
@@ -524,4 +627,6 @@ const STYLES = `
 .np .np-day:disabled { opacity: 0.5; cursor: not-allowed; }
 .np .np-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0 16px; }
 .np .np-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.np .np-actions-inline { margin-top: 14px; }
+.np .np-card .np-banner { margin-top: 12px; }
 `;
