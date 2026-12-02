@@ -5,11 +5,16 @@ Everyone in an account can see the settings (the owner's address is partly hidde
 from non-owners); only the account OWNER can change them or send a test email.
 """
 
+from datetime import datetime, timedelta, timezone
+
 from fastapi import APIRouter, Body, Depends, HTTPException, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.api.auth import get_current_user
 from app.database import get_db
+from app.models.agent import Agent
+from app.models.file_finding import FileFinding
 from app.models.user import User
 from app.services.device_alerts import start_device_alerts
 from app.services.email_notify import EmailError, TooSoon, email_status, send_test_email
@@ -173,4 +178,63 @@ def whoami(
     return {
         "email": current_user.email,
         "role": "owner" if owner is not None and owner[0] == current_user.id else "member",
+    }
+
+# A PC that has reported within this long counts as online.
+ONLINE_WITHIN = timedelta(minutes=5)
+RECENT_FINDINGS_HOURS = 24 * 7
+
+
+@router.get("/overview")
+def console_overview(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Small numbers for the console: which PCs are online, and how many findings are open.
+    Used by the Home summary strip, the sidebar badges and the online dots.
+    """
+    organization = _organization(db, current_user)
+    now = datetime.now(timezone.utc)
+
+    agents = (
+        db.query(Agent.device_id, Agent.last_seen)
+        .filter(Agent.organization_id == organization.id, Agent.agent_token_hash.isnot(None))
+        .all()
+    )
+
+    items = []
+
+    for device_id, last_seen in agents:
+        seen = None
+
+        if last_seen is not None:
+            seen = last_seen if last_seen.tzinfo else last_seen.replace(tzinfo=timezone.utc)
+
+        items.append(
+            {
+                "device_id": device_id,
+                "online": seen is not None and now - seen <= ONLINE_WITHIN,
+                "last_seen": seen.isoformat() if seen else None,
+            }
+        )
+
+    online = sum(1 for item in items if item["online"])
+
+    open_findings = (
+        db.query(FileFinding.severity, func.count(FileFinding.id))
+        .filter(
+            FileFinding.organization_id == organization.id,
+            FileFinding.dismissed_at.is_(None),
+            FileFinding.last_seen_at >= now - timedelta(hours=RECENT_FINDINGS_HOURS),
+        )
+        .group_by(FileFinding.severity)
+        .all()
+    )
+
+    by_severity = {severity: count for severity, count in open_findings}
+
+    return {
+        "devices": {"total": len(items), "online": online, "offline": len(items) - online, "items": items},
+        "findings": {"open": sum(by_severity.values()), "serious": by_severity.get("risk", 0)},
     }
