@@ -141,17 +141,47 @@ _WORK_ALLOWED = {
     "slack.com", "zoom.us", "teams.microsoft.com",
 }
 
-# Shared platforms: never mark the whole host risky because one
-# customer page on it appeared in a feed.
+# Big platforms and CDNs: never mark these hosts risky, even if a feed lists
+# one of their addresses (that would flag everybody who uses them).
 _NEVER_RISKY = {
     "google.com", "googleapis.com", "gstatic.com", "googleusercontent.com",
     "microsoft.com", "windows.com", "live.com", "office.com", "sharepoint.com",
-    "github.com", "githubusercontent.com", "github.io", "gitlab.com",
+    "github.com", "githubusercontent.com", "gitlab.com",
     "amazonaws.com", "cloudfront.net", "azureedge.net", "windows.net",
     "apple.com", "icloud.com", "cloudflare.com", "dropbox.com",
-    "onrender.com", "akamaihd.net", "akamaized.net", "fastly.net",
-    "firebaseapp.com", "web.app", "weebly.com", "wixsite.com",
+    "akamaihd.net", "akamaized.net", "fastly.net",
 }
+
+# Free website hosting where every customer gets their own name
+# (evil-page.github.io). The platform itself (github.io, www.github.io) is
+# never flagged, but one customer's site CAN be, when an exact listing in a
+# feed names it. Attackers do host phishing pages on exactly these platforms.
+_SHARED_HOSTING = {
+    "github.io", "onrender.com", "web.app", "firebaseapp.com",
+    "weebly.com", "wixsite.com",
+}
+
+
+def _shared_platform(domain: str) -> str | None:
+    """The shared-hosting platform a customer site lives on, or None."""
+    for suffix in _SHARED_HOSTING:
+        if domain.endswith("." + suffix) and domain != "www." + suffix:
+            return suffix
+
+    return None
+
+
+def _feed_listing_counts(domain: str) -> bool:
+    """Whether a feed listing may mark this host risky."""
+    if _in_set(domain, _NEVER_RISKY):
+        return False
+
+    # The platform's own address (github.io, www.github.io) is never flagged.
+    for suffix in _SHARED_HOSTING:
+        if domain == suffix or domain == "www." + suffix:
+            return False
+
+    return True
 
 # The company's own services: this console and its API. They stay out of the
 # website list like background traffic, but under their own name instead of
@@ -316,12 +346,15 @@ def classify(domain: str) -> tuple[str, str, str | None]:
     with _lock:
         exact = _exact
 
-        # 1. Dangerous: exact host only, never shared platforms.
-        if not _in_set(domain, _NEVER_RISKY):
+        # 1. Dangerous: exact host only. Big platforms are never flagged; a
+        #    single customer site on a shared host can be.
+        if _feed_listing_counts(domain):
+            note = " (one site on a shared platform)" if _shared_platform(bare) else ""
+
             if domain in exact.get("malware", ()) or bare in exact.get("malware", ()):
-                return "malware", RISK_RISKY, "Listed by abuse.ch URLhaus as serving malware"
+                return "malware", RISK_RISKY, "Listed by abuse.ch URLhaus as serving malware" + note
             if domain in exact.get("phishing", ()) or bare in exact.get("phishing", ()):
-                return "phishing", RISK_RISKY, "Listed by OpenPhish as an active phishing site"
+                return "phishing", RISK_RISKY, "Listed by OpenPhish as an active phishing site" + note
 
         # 2. Work tools that some lists call social media (but their
         #    ad servers still count as ads).
