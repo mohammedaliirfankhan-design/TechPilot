@@ -1,4 +1,4 @@
-// notifications-page: v4
+// notifications-page: v5
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 const NOTICE_SECONDS = 6;
@@ -229,7 +229,11 @@ function Notifications({ token }: NotificationsProps) {
     return (
       <div className="np">
         <style>{STYLES}</style>
-        <p className="np-muted">Loading your notification settings…</p>
+        <div className="tpa-skel-list" role="status" aria-label="Loading your notification settings">
+          <span className="tpa-skel tpa-skel-block" style={{ height: 120 }} />
+          <span className="tpa-skel tpa-skel-block" style={{ height: 180 }} />
+          <span className="tpa-skel tpa-skel-block" style={{ height: 120 }} />
+        </div>
       </div>
     );
   }

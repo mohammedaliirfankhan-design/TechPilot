@@ -98,7 +98,9 @@ function Home({ token, onNavigate, onOpenDevice }: HomeProps) {
   ).length;
 
   const show = (value: number | undefined) =>
-    agentsLoading ? "…" : value === undefined ? "—" : String(value);
+    agentsLoading ? (
+      <span className="tpa-skel" role="status" aria-label="Loading" />
+    ) : value === undefined ? "—" : String(value);
 
   return (
     <div className="tph">
@@ -126,7 +128,9 @@ function Home({ token, onNavigate, onOpenDevice }: HomeProps) {
             {overviewError
               ? "—"
               : agentsLoading
-              ? "…"
+              ? (
+                  <span className="tpa-skel" role="status" aria-label="Loading" />
+                )
               : `${overview?.reporting_devices ?? 0} of ${overview?.total_devices ?? 0}`}
           </strong>
           <span className="tph-stat-note">Devices with a network snapshot</span>
@@ -177,7 +181,13 @@ function Home({ token, onNavigate, onOpenDevice }: HomeProps) {
             </button>
           </div>
 
-          {agentsLoading && <p className="tph-empty">Loading devices…</p>}
+          {agentsLoading && (
+            <div className="tpa-skel-list" role="status" aria-label="Loading devices">
+<span className="tpa-skel tpa-skel-block" />
+<span className="tpa-skel tpa-skel-block" />
+<span className="tpa-skel tpa-skel-block" />
+</div>
+          )}
 
           {!agentsLoading && agentsError && (
             <p className="tph-empty">

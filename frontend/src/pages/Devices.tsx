@@ -238,7 +238,13 @@ function Devices({
       </div>
 
       <section className="tpp-card tpp-card-flush" aria-label="Devices">
-        {loading && <p className="tpp-state">Loading devices…</p>}
+        {loading && (
+          <div className="tpa-skel-list" role="status" aria-label="Loading devices">
+<span className="tpa-skel tpa-skel-block" />
+<span className="tpa-skel tpa-skel-block" />
+<span className="tpa-skel tpa-skel-block" />
+</div>
+        )}
 
         {!loading && error && (
           <div className="tpp-state tpp-state-error" role="alert">
