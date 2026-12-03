@@ -1,4 +1,4 @@
-// recent-findings-version: 3
+// recent-findings-version: 4
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { relativeTime } from "../pages/networkInsights";
@@ -315,28 +315,28 @@ export default RecentFindings;
 /* Scoped styles; colours follow the console's dark theme. */
 const STYLES = `
 .rf-card .rf-list { margin: 14px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
-.rf-card .rf-list li { display: flex; gap: 12px; padding: 12px 14px; border-radius: 12px; border: 1px solid #1e2b3a; background: rgba(0,0,0,0.18); }
-.rf-card .rf-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 10px; background: rgba(233,180,76,0.14); color: #e9b44c; }
+.rf-card .rf-list li { display: flex; gap: 12px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--tp-line-soft, #1e2b3a); background: var(--tp-inset, rgba(0,0,0,0.18)); }
+.rf-card .rf-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 10px; background: rgba(233,180,76,0.14); color: var(--tp-warn-text, #e9b44c); }
 .rf-card .rf-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
-.rf-card .rf-detail { color: #9aa8b6; font-size: 0.88rem; line-height: 1.4; }
+.rf-card .rf-detail { color: var(--tp-text-muted, #9aa8b6); font-size: 0.88rem; line-height: 1.4; }
 .rf-card .rf-body strong { font-size: 0.98rem; line-height: 1.35; }
-.rf-card .rf-kind { display: flex; align-items: center; gap: 8px; color: #9aa8b6; font-size: 0.76rem; font-weight: 600; letter-spacing: 0.02em; }
-.rf-card .rf-chip { padding: 1px 8px; border-radius: 999px; border: 1px solid rgba(240,106,106,0.5); background: rgba(240,106,106,0.14); color: #f5a39c; font-size: 0.72rem; }
-.rf-card .rf-body small { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 2px; color: #6b7a8a; font-size: 0.78rem; }
-.rf-card .rf-device { padding: 1px 8px; border-radius: 999px; background: rgba(255,255,255,0.06); color: #c3cdd8; font-weight: 600; }
-.rf-card .rf-clear { display: flex; align-items: center; gap: 10px; margin: 14px 0 0; color: #9aa8b6; line-height: 1.5; }
-.rf-card .rf-ok { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: rgba(63,194,143,0.14); color: #3fc28f; }
-.rf-card .rf-note { margin: 12px 0 0; color: #6b7a8a; font-size: 0.82rem; line-height: 1.5; }
+.rf-card .rf-kind { display: flex; align-items: center; gap: 8px; color: var(--tp-text-muted, #9aa8b6); font-size: 0.76rem; font-weight: 600; letter-spacing: 0.02em; }
+.rf-card .rf-chip { padding: 1px 8px; border-radius: 999px; border: 1px solid rgba(240,106,106,0.5); background: rgba(240,106,106,0.14); color: var(--tp-danger-text, #f5a39c); font-size: 0.72rem; }
+.rf-card .rf-body small { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 2px; color: var(--tp-text-muted, #9aa8b6); font-size: 0.78rem; }
+.rf-card .rf-device { padding: 1px 8px; border-radius: 999px; background: var(--tp-tint-2, rgba(255,255,255,0.06)); color: var(--tp-text-soft, #c3cdd8); font-weight: 600; }
+.rf-card .rf-clear { display: flex; align-items: center; gap: 10px; margin: 14px 0 0; color: var(--tp-text-muted, #9aa8b6); line-height: 1.5; }
+.rf-card .rf-ok { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: rgba(63,194,143,0.14); color: var(--tp-accent-text, #7fe0b8); }
+.rf-card .rf-note { margin: 12px 0 0; color: var(--tp-text-muted, #9aa8b6); font-size: 0.82rem; line-height: 1.5; }
 .rf-card .rf-more { margin-top: 12px; }
 .rf-card .rf-list li { align-items: flex-start; }
 .rf-card .rf-body { flex: 1; }
 .rf-card .rf-list li.rf-risk { border-color: rgba(240,106,106,0.45); }
-.rf-card .rf-risk .rf-mark { background: rgba(240,106,106,0.16); color: #f06a6a; }
-.rf-card .rf-btn { flex: none; padding: 6px 12px; border-radius: 9px; border: 1px solid #2a3a4c; background: #0b1118; color: #c3cdd8; font: inherit; font-size: 0.82rem; cursor: pointer; }
-.rf-card .rf-btn:hover:not(:disabled) { border-color: #3fc28f; color: #3fc28f; }
+.rf-card .rf-risk .rf-mark { background: rgba(240,106,106,0.16); color: var(--tp-danger-text, #f5a39c); }
+.rf-card .rf-btn { flex: none; padding: 6px 12px; border-radius: 9px; border: 1px solid var(--tp-line-strong, #2e3e52); background: var(--tp-bg, #0b1118); color: var(--tp-text-soft, #c3cdd8); font: inherit; font-size: 0.82rem; cursor: pointer; }
+.rf-card .rf-btn:hover:not(:disabled) { border-color: var(--tp-accent, #3fc28f); color: var(--tp-accent-text, #7fe0b8); }
 .rf-card .rf-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-.rf-card .rf-btn:focus-visible { outline: 2px solid #3fc28f; outline-offset: 2px; }
-.rf-card .rf-btn-strong { border-color: rgba(240,106,106,0.6); color: #f08a8a; }
-.rf-card .rf-bulk { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 12px; color: #9aa8b6; font-size: 0.88rem; }
-.rf-card .rf-problem { margin: 12px 0 0; color: #f08a8a; font-size: 0.88rem; }
+.rf-card .rf-btn:focus-visible { outline: 2px solid var(--tp-accent, #3fc28f); outline-offset: 2px; }
+.rf-card .rf-btn-strong { border-color: rgba(240,106,106,0.6); color: var(--tp-danger-text, #f5a39c); }
+.rf-card .rf-bulk { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 12px; color: var(--tp-text-muted, #9aa8b6); font-size: 0.88rem; }
+.rf-card .rf-problem { margin: 12px 0 0; color: var(--tp-danger-text, #f5a39c); font-size: 0.88rem; }
 `;

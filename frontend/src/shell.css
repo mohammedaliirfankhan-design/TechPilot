@@ -319,7 +319,7 @@
   height: 64px;
   padding: 0 32px;
   border-bottom: 1px solid var(--tp-line-soft);
-  background: rgba(11, 17, 24, 0.9);
+  background: var(--tp-topbar-bg);
   backdrop-filter: blur(10px);
 }
 
@@ -1014,4 +1014,10 @@
   .tpa-crumbs {
     min-width: 0;
   }
+}
+
+/* Theme toggle (cosmetic v4) */
+.tpa-theme:hover {
+  background: var(--tp-raised);
+  color: var(--tp-text);
 }

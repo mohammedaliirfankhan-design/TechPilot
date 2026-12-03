@@ -53,4 +53,69 @@
   /* Layout */
   --tp-content-max: 1200px;
   --tp-gutter: 32px;
+
+  /* Helpers used by components that tint surfaces (light theme overrides these) */
+  --tp-tint: rgba(255, 255, 255, 0.03);
+  --tp-tint-2: rgba(255, 255, 255, 0.06);
+  --tp-inset: rgba(0, 0, 0, 0.18);
+  --tp-shadow: rgba(0, 0, 0, 0.7);
+  --tp-topbar-bg: rgba(11, 17, 24, 0.9);
+  --tp-shell-ink: #c9d4df;
+}
+
+/* Light theme (set by theme.ts on the <html> element) */
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --tp-bg: #f5f7fa;
+  --tp-surface: #ffffff;
+  --tp-raised: #eef2f6;
+  --tp-sunken: #e8edf3;
+  --tp-line: #d3dce6;
+  --tp-line-soft: #e2e8ef;
+  --tp-line-strong: #bfcad7;
+
+  --tp-text: #121b25;
+  --tp-text-soft: #3d4c5c;
+  --tp-text-muted: #546373;
+
+  --tp-accent: #3fc28f;
+  --tp-accent-hover: #34b07f;
+  --tp-accent-ink: #06140e;
+  --tp-accent-soft: #dcf4e8;
+  --tp-accent-text: #0a7650;
+
+  --tp-warn: #b7791f;
+  --tp-warn-text: #7f5207;
+  --tp-warn-bg: #fdf3dc;
+  --tp-warn-line: #ecd08f;
+
+  --tp-danger: #c8352d;
+  --tp-danger-text: #a02720;
+  --tp-danger-bg: #fdecea;
+  --tp-danger-line: #f1bcb7;
+  --tp-danger-solid: #c2413a;
+
+  --tp-tint: rgba(18, 40, 70, 0.03);
+  --tp-tint-2: rgba(18, 40, 70, 0.07);
+  --tp-inset: rgba(18, 40, 70, 0.04);
+  --tp-shadow: rgba(30, 50, 80, 0.22);
+  --tp-topbar-bg: rgba(245, 247, 250, 0.9);
+  --tp-shell-ink: #2c3a49;
+}
+
+/* Network safety page keeps its own variable names; give it light values */
+:root[data-theme="light"] .ns-page {
+  --ns-bg: #f5f7fa;
+  --ns-panel: #ffffff;
+  --ns-panel-strong: #f0f3f7;
+  --ns-border: rgba(30, 55, 90, 0.16);
+  --ns-text: #121b25;
+  --ns-soft: #3d4c5c;
+  --ns-muted: #546373;
+  --ns-accent: #0b7390;
+  --ns-blue: #1f5fd1;
+  --ns-good: #0a7650;
+  --ns-warn: #8f5a00;
+  --ns-risk: #c0304a;
 }

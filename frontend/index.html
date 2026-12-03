@@ -4,6 +4,15 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#0b1118" />
+    <script>
+      /* theme-version: 1 - apply the saved light/dark choice before first paint */
+      try {
+        if (localStorage.getItem("tp-theme") === "light") {
+          document.documentElement.setAttribute("data-theme", "light");
+          document.querySelector('meta[name="theme-color"]').setAttribute("content", "#f5f7fa");
+        }
+      } catch (e) {}
+    </script>
     <meta name="description" content="TechAIPILOT: endpoint health, security findings, a remote shell and full remote control in one browser console for IT teams." />
     <title>TechAIPILOT — Remote support for IT teams</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />

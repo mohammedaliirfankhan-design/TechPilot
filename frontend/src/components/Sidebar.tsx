@@ -1,8 +1,9 @@
-// sidebar-version: 3
+// sidebar-version: 4
 import { useEffect } from "react";
 import type { ReactNode } from "react";
 
 import Logo from "./Logo";
+import ThemeToggle from "./ThemeToggle";
 import { displayNameFromEmail, initialsFor } from "../account";
 import type { AccountRole } from "../account";
 import type { NavBadge } from "../overview";
@@ -218,6 +219,8 @@ function Sidebar({
               <span className="tpa-account-role">{secondLine}</span>
             </span>
           </div>
+
+          <ThemeToggle />
 
           <button type="button" className="tpa-signout" onClick={onLogout}>
             <Icon>

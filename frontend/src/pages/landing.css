@@ -125,7 +125,7 @@
   top: 0;
   z-index: 20;
   border-bottom: 1px solid var(--tp-line-soft);
-  background: rgba(11, 17, 24, 0.86);
+  background: var(--tp-topbar-bg);
   backdrop-filter: blur(10px);
 }
 
@@ -251,7 +251,7 @@
   border: 1px solid var(--tp-line);
   border-radius: var(--tp-radius-lg);
   background: var(--tp-surface);
-  box-shadow: 0 40px 80px -40px rgba(0, 0, 0, 0.8);
+  box-shadow: 0 40px 80px -40px var(--tp-shadow);
 }
 
 .tpl-preview-bar {
@@ -479,7 +479,7 @@
   border: 1px solid var(--tp-line-soft);
   border-radius: var(--tp-radius);
   background: var(--tp-sunken);
-  color: #c9d4df;
+  color: var(--tp-shell-ink);
   font-family: var(--tp-font-mono);
   font-size: 12px;
   line-height: 1.7;
