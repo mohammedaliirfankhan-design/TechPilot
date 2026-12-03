@@ -1,4 +1,6 @@
+// landing-version: 2
 import Logo from "../components/Logo";
+import ThemeIconButton from "../components/ThemeIconButton";
 import "../tokens.css";
 import "./landing.css";
 
@@ -79,6 +81,38 @@ const TRUST = [
   },
 ];
 
+const ASSURANCES = [
+  "Windows agent, browser console",
+  "A separate credential for every device",
+  "Security checks are read-only",
+];
+
+const FOOTER_LINKS = [
+  { label: "Product", href: "#product" },
+  { label: "How it works", href: "#how" },
+  { label: "Security", href: "#security" },
+  { label: "Deployment", href: "#deploy" },
+];
+
+function CheckIcon() {
+  return (
+    <svg
+      className="tpl-check"
+      aria-hidden="true"
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </svg>
+  );
+}
+
 const STACK = [
   { label: "Endpoint", value: "Windows agent" },
   { label: "Console", value: "Any modern browser" },
@@ -110,6 +144,7 @@ function Landing({ onGetStarted, onLogin }: LandingProps) {
           </nav>
 
           <div className="tpl-nav-actions">
+            <ThemeIconButton />
             <button type="button" className="tpl-btn tpl-btn-ghost" onClick={onLogin}>
               Sign in
             </button>
@@ -121,6 +156,8 @@ function Landing({ onGetStarted, onLogin }: LandingProps) {
       </header>
 
       <main id="tpl-main">
+        <div className="tpl-glow" aria-hidden="true" />
+
         {/* ================= HERO ================= */}
         <section id="top" className="tpl-container tpl-hero">
           <p className="tpl-kicker">
@@ -144,6 +181,15 @@ function Landing({ onGetStarted, onLogin }: LandingProps) {
               See how it works
             </a>
           </div>
+
+          <ul className="tpl-assure" aria-label="Highlights">
+            {ASSURANCES.map((item) => (
+              <li key={item}>
+                <CheckIcon />
+                {item}
+              </li>
+            ))}
+          </ul>
         </section>
 
         {/* ================= PRODUCT PREVIEW ================= */}
@@ -231,6 +277,7 @@ function Landing({ onGetStarted, onLogin }: LandingProps) {
         {/* ================= CAPABILITIES ================= */}
         <section id="product" className="tpl-band">
           <div className="tpl-container tpl-section">
+            <p className="tpl-eyebrow">Product</p>
             <h2 className="tpl-h2">Three ways to help, from the same console.</h2>
             <p className="tpl-sub">
               Most support tools start and end with the screen. TechAIPILOT
@@ -241,19 +288,21 @@ function Landing({ onGetStarted, onLogin }: LandingProps) {
             <div className="tpl-cards">
               {CAPABILITIES.map((item) => (
                 <article key={item.title} className="tpl-card">
-                  <svg
-                    aria-hidden="true"
-                    width="28"
-                    height="28"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    {item.icon}
-                  </svg>
+                  <span className="tpl-card-icon">
+                    <svg
+                      aria-hidden="true"
+                      width="26"
+                      height="26"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      {item.icon}
+                    </svg>
+                  </span>
                   <h3>{item.title}</h3>
                   <p>{item.text}</p>
                 </article>
@@ -264,6 +313,7 @@ function Landing({ onGetStarted, onLogin }: LandingProps) {
 
         {/* ================= HOW IT WORKS ================= */}
         <section id="how" className="tpl-container tpl-section tpl-section-tight">
+          <p className="tpl-eyebrow">How it works</p>
           <h2 className="tpl-h2">From enrollment to fixed, in four steps.</h2>
 
           <ol className="tpl-steps">
@@ -283,6 +333,7 @@ function Landing({ onGetStarted, onLogin }: LandingProps) {
         <section id="security" className="tpl-band tpl-band-raised">
           <div className="tpl-container tpl-section tpl-split">
             <div className="tpl-split-intro">
+              <p className="tpl-eyebrow">Security</p>
               <h2 className="tpl-h2">Built for the people who have to approve it.</h2>
               <p className="tpl-sub">
                 Remote access touches every employee's screen. TechAIPILOT
@@ -294,7 +345,10 @@ function Landing({ onGetStarted, onLogin }: LandingProps) {
             <div className="tpl-trust">
               {TRUST.map((item) => (
                 <div key={item.title}>
-                  <h3>{item.title}</h3>
+                  <h3>
+                    <CheckIcon />
+                    {item.title}
+                  </h3>
                   <p>{item.text}</p>
                 </div>
               ))}
@@ -305,6 +359,7 @@ function Landing({ onGetStarted, onLogin }: LandingProps) {
         {/* ================= DEPLOYMENT ================= */}
         <section id="deploy" className="tpl-container tpl-section tpl-split tpl-split-center">
           <div className="tpl-split-intro">
+            <p className="tpl-eyebrow">Deployment</p>
             <h2 className="tpl-h2">Run it where your data has to live.</h2>
             <p className="tpl-sub">
               The console and API are a standard web app with a PostgreSQL
@@ -345,8 +400,28 @@ function Landing({ onGetStarted, onLogin }: LandingProps) {
 
       <footer className="tpl-footer">
         <div className="tpl-container tpl-footer-inner">
-          <span>© {new Date().getFullYear()} TechAIPILOT</span>
-          <span>Secure remote support for Windows endpoints</span>
+          <div className="tpl-footer-brand">
+            <a className="tpl-brand" href="#top" aria-label="Back to the top">
+              <Logo size={26} />
+              <span className="tpl-brand-name">TechAIPILOT</span>
+            </a>
+            <p>Secure remote support for Windows endpoints.</p>
+          </div>
+
+          <nav className="tpl-footer-links" aria-label="Footer">
+            {FOOTER_LINKS.map((link) => (
+              <a key={link.href} href={link.href}>
+                {link.label}
+              </a>
+            ))}
+            <button type="button" onClick={onLogin}>
+              Sign in
+            </button>
+          </nav>
+        </div>
+
+        <div className="tpl-container tpl-footer-base">
+          <span>&copy; {new Date().getFullYear()} TechAIPILOT</span>
         </div>
       </footer>
     </div>
