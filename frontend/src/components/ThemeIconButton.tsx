@@ -1,17 +1,17 @@
-// theme-icon-button-version: 1
+// theme-icon-button-version: 2
 import { useState } from "react";
 
 import { readTheme, saveTheme } from "../theme";
 import type { Theme } from "../theme";
 
-function ThemeIconButton() {
+function ThemeIconButton({ className = "tpl-theme-btn" }: { className?: string }) {
   const [theme, setTheme] = useState<Theme>(() => readTheme());
   const next: Theme = theme === "dark" ? "light" : "dark";
 
   return (
     <button
       type="button"
-      className="tpl-theme-btn"
+      className={className}
       aria-label={`Switch to ${next} theme`}
       title={`Switch to ${next} theme`}
       onClick={() => {

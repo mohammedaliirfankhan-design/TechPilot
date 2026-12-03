@@ -332,3 +332,142 @@
     padding: 20px;
   }
 }
+
+/* =========================================================
+   Sign-in polish (authlayout-version 2)
+   ========================================================= */
+
+.tpu-side {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.tpu-glow {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(70% 55% at 0% 0%, var(--tp-accent-soft), transparent 70%),
+    linear-gradient(var(--tp-line-soft) 1px, transparent 1px) 0 0 / 48px 48px,
+    linear-gradient(90deg, var(--tp-line-soft) 1px, transparent 1px) 0 0 / 48px 48px;
+  -webkit-mask-image: linear-gradient(160deg, #000 0%, transparent 85%);
+  mask-image: linear-gradient(160deg, #000 0%, transparent 85%);
+}
+
+.tpu-side li {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 14px;
+  padding-left: 0;
+  border-left: 0;
+}
+
+.tpu-side li > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tpu-point-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: var(--tp-radius);
+  background: var(--tp-accent-soft);
+  color: var(--tp-accent-text);
+}
+
+.tpu-side li > .tpu-point-icon {
+  color: var(--tp-accent-text);
+  font-size: inherit;
+}
+
+.tpu-sample {
+  margin-top: 32px;
+  padding: 16px 18px;
+  border: 1px solid var(--tp-line);
+  border-radius: var(--tp-radius-md);
+  background: var(--tp-bg);
+}
+
+.tpu-sample-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+}
+
+.tpu-sample-head span {
+  color: var(--tp-text-muted);
+  font-size: 12px;
+}
+
+.tpu-side .tpu-sample ul {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 0;
+}
+
+.tpu-side .tpu-sample li {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--tp-line);
+  border-radius: 999px;
+  background: var(--tp-surface);
+  color: var(--tp-accent-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.tpu-sample li::before {
+  content: "\2713";
+}
+
+.tpu-theme-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: var(--tp-radius-sm);
+  background: transparent;
+  color: var(--tp-text-soft);
+  cursor: pointer;
+}
+
+.tpu-theme-btn:hover {
+  background: var(--tp-raised);
+  color: var(--tp-text);
+}
+
+.tpu-field input:focus {
+  box-shadow: 0 0 0 3px var(--tp-accent-soft);
+}
+
+/* Keep the browser's autofill from painting the boxes blue */
+.tpu-field input:-webkit-autofill,
+.tpu-field input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--tp-text);
+  box-shadow: 0 0 0 1000px var(--tp-surface) inset;
+  caret-color: var(--tp-text);
+}
+
+.tpu-submit {
+  transition: background-color 0.15s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tpu-submit {
+    transition: none;
+  }
+}
