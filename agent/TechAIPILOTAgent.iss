@@ -1,4 +1,4 @@
-#define MyAppName "TechAIPILOT Agent"
+﻿#define MyAppName "TechAIPILOT Agent"
 #define MyAppVersion "1.5.2"
 #define MyAppPublisher "TechAIPILOT"
 #define MyAppExeName "TechAIPILOTAgent.exe"
@@ -316,7 +316,7 @@ begin
   if ExistingBackendUrl <> '' then
     ConfigPage.Values[0] := ExistingBackendUrl
   else
-    ConfigPage.Values[0] := 'https://techaipilot-api.onrender.com';
+    ConfigPage.Values[0] := 'https://techaipilot-api.unionsysinfotech.com';
 end;
 
 
