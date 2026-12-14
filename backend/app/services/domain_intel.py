@@ -7,7 +7,7 @@ background Windows/Microsoft traffic, or ordinary?
 Sources
 -------
 Risky (exact host match only):
-  - abuse.ch URLhaus export     - hosts currently serving malware
+  - abuse.ch URLhaus host file  - hosts currently serving malware
                                   (needs an abuse.ch Auth-Key: URLHAUS_AUTH_KEY,
                                   or the MalwareBazaar key from the same account)
   - OpenPhish community feed    - active phishing pages
@@ -210,8 +210,11 @@ def _own_hosts() -> set[str]:
 # key works for URLhaus and MalwareBazaar, so the MalwareBazaar key is reused
 # when URLHAUS_AUTH_KEY is not set. "{key}" is filled in at download time and
 # never written to logs or to the status endpoint.
-URLHAUS_EXPORT_URL = "https://urlhaus-api.abuse.ch/v2/files/exports/{key}/recent.csv"
-URLHAUS_SOURCE_NAME = "abuse.ch URLhaus (recent.csv export)"
+# hostfile.txt holds only hosts serving malware right now (~15 KB, seconds to
+# download). The CSV exports (recent.csv, online.csv) also work with the
+# "urlhaus_csv" format below, but are 7-12 MB and abuse.ch serves them slowly.
+URLHAUS_EXPORT_URL = "https://urlhaus-api.abuse.ch/v2/files/exports/{key}/hostfile.txt"
+URLHAUS_SOURCE_NAME = "abuse.ch URLhaus (host file)"
 
 
 def _urlhaus_key() -> str:
@@ -224,7 +227,7 @@ def _urlhaus_key() -> str:
 
 # Downloadable lists: (category, url, format)
 _FEEDS = [
-    ("malware", URLHAUS_EXPORT_URL, "urlhaus_csv"),
+    ("malware", URLHAUS_EXPORT_URL, "hosts"),
     ("phishing", "https://openphish.com/feed.txt", "urls"),
     ("adult", "https://raw.githubusercontent.com/StevenBlack/hosts/master/extensions/porn/clefspeare13/hosts", "hosts"),
     ("adult", "https://raw.githubusercontent.com/StevenBlack/hosts/master/extensions/porn/sinfonietta/hosts", "hosts"),
