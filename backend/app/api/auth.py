@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
@@ -12,6 +12,7 @@ from app.schemas.auth import (
     TokenResponse,
     UserResponse,
 )
+from app.services import login_guard
 from app.services.auth import (
     create_access_token,
     decode_access_token,
@@ -39,8 +40,12 @@ security = HTTPBearer(
 )
 def register(
     user_data: RegisterRequest,
+    request: Request,
     db: Session = Depends(get_db),
 ):
+    # At most a few new accounts per hour from one network.
+    login_guard.check_register_allowed(request)
+
     existing_user = (
         db.query(User)
         .filter(User.email == user_data.email.lower())
@@ -98,11 +103,17 @@ def register(
 )
 def login(
     login_data: LoginRequest,
+    request: Request,
     db: Session = Depends(get_db),
 ):
+    email = login_data.email.lower()
+
+    # Locked after too many failed attempts for this email or this IP.
+    login_guard.check_login_allowed(request, email)
+
     user = (
         db.query(User)
-        .filter(User.email == login_data.email.lower())
+        .filter(User.email == email)
         .first()
     )
 
@@ -110,6 +121,7 @@ def login(
         login_data.password,
         user.password_hash,
     ):
+        login_guard.record_login_failure(request, email)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password.",
@@ -117,6 +129,8 @@ def login(
                 "WWW-Authenticate": "Bearer",
             },
         )
+
+    login_guard.record_login_success(email)
 
     if not user.is_active:
         raise HTTPException(
