@@ -1,0 +1,18 @@
+# Add-on for the BigRock WHM VPS (2 vCPU / 3.6 GB RAM, shared with LeadProof)
+# Run with:  docker compose -f docker-compose.yml -f docker-compose.whm.yml up -d --build
+# Apache (WHM) handles HTTPS on 443 and forwards to 127.0.0.1:8000 - no Caddy here.
+
+services:
+  db:
+    # Small-server Postgres tuning so LeadProof keeps its memory
+    command: >
+      postgres
+      -c shared_buffers=128MB
+      -c effective_cache_size=512MB
+      -c work_mem=4MB
+      -c maintenance_work_mem=64MB
+      -c max_connections=40
+    mem_limit: 512m
+
+  api:
+    mem_limit: 512m

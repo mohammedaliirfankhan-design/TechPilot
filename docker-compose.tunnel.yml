@@ -1,0 +1,11 @@
+# Add-on for the COMPANY DEV SERVER: Cloudflare Tunnel (outbound-only, no firewall/NAT rule needed)
+# Run with:  docker compose -f docker-compose.yml -f docker-compose.tunnel.yml up -d --build
+# In the Cloudflare dashboard, set the tunnel's Public Hostname service to:  http://api:8000
+
+services:
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on:
+      - api

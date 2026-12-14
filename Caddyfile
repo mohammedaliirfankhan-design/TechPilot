@@ -1,0 +1,5 @@
+# Caddy handles HTTPS certificates and WebSocket upgrades automatically.
+{$API_DOMAIN} {
+	encode gzip
+	reverse_proxy api:8000
+}

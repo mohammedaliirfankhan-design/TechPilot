@@ -1,0 +1,38 @@
+# TechAIPILOT core stack: PostgreSQL + FastAPI backend
+# Used on BOTH the Oracle VM and the company dev server.
+# Values come from the .env file next to this file.
+
+services:
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: techpilot
+      POSTGRES_USER: techpilot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./backups:/backups
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U techpilot -d techpilot"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    # No ports published: the database is reachable only from the api container.
+
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://techpilot:${POSTGRES_PASSWORD}@db:5432/techpilot
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8000:8000"   # local-only; the public side is Caddy or Cloudflare
+
+volumes:
+  pgdata:
