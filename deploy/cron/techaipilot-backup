@@ -1,0 +1,5 @@
+# TechAIPILOT nightly DB backup - 02:15 IST (server clock is UTC, so 20:45 UTC)
+# Install: cp deploy/cron/techaipilot-backup /etc/cron.d/ && chmod 644 /etc/cron.d/techaipilot-backup
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+45 20 * * * root bash /opt/techaipilot/scripts/backup-db.sh >> /var/log/techaipilot-backup.log 2>&1

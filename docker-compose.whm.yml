@@ -2,6 +2,12 @@
 # Run with:  docker compose -f docker-compose.yml -f docker-compose.whm.yml up -d --build
 # Apache (WHM) handles HTTPS on 443 and forwards to 127.0.0.1:8000 - no Caddy here.
 
+x-logging: &capped-logs
+  driver: json-file
+  options:
+    max-size: "10m"   # rotate each log at 10 MB
+    max-file: "3"     # keep 3 files -> max ~30 MB per container
+
 services:
   db:
     # Small-server Postgres tuning so LeadProof keeps its memory
@@ -13,6 +19,8 @@ services:
       -c maintenance_work_mem=64MB
       -c max_connections=40
     mem_limit: 512m
+    logging: *capped-logs
 
   api:
     mem_limit: 512m
+    logging: *capped-logs
