@@ -7,7 +7,9 @@ background Windows/Microsoft traffic, or ordinary?
 Sources
 -------
 Risky (exact host match only):
-  - abuse.ch URLhaus host file  - hosts currently serving malware
+  - abuse.ch URLhaus export     - hosts currently serving malware
+                                  (needs an abuse.ch Auth-Key: URLHAUS_AUTH_KEY,
+                                  or the MalwareBazaar key from the same account)
   - OpenPhish community feed    - active phishing pages
 Unnecessary (company policy: social media, video streaming,
 gaming & gambling, adult content):
@@ -21,11 +23,14 @@ the last good copy is kept.
 
 from __future__ import annotations
 
+import csv
+import io
 import logging
 import os
 import threading
 import time
 import urllib.request
+import zipfile
 from datetime import datetime, timezone
 from urllib.parse import urlparse
 
@@ -188,7 +193,10 @@ def _feed_listing_counts(domain: str) -> bool:
 # "Windows & Microsoft services". Other websites hosted on Render are ordinary
 # websites and show up normally. If the services move, set
 # TECHAIPILOT_OWN_HOSTS to a comma-separated list of their host names.
-_DEFAULT_OWN_HOSTS = "techaipilot-api.onrender.com,techaipilot-frontend.onrender.com"
+_DEFAULT_OWN_HOSTS = (
+    "techaipilot-api.unionsysinfotech.com,"
+    "techaipilot-api.onrender.com,techaipilot-frontend.onrender.com"
+)
 
 
 def _own_hosts() -> set[str]:
@@ -197,9 +205,26 @@ def _own_hosts() -> set[str]:
     return {h.strip().lower().rstrip(".") for h in raw.split(",") if h.strip()}
 
 
+# abuse.ch retired the free public URLhaus host file (HTTP 410 Gone, Dec 2026).
+# Its data now comes from the Auth-Key download area. The same abuse.ch account
+# key works for URLhaus and MalwareBazaar, so the MalwareBazaar key is reused
+# when URLHAUS_AUTH_KEY is not set. "{key}" is filled in at download time and
+# never written to logs or to the status endpoint.
+URLHAUS_EXPORT_URL = "https://urlhaus-api.abuse.ch/v2/files/exports/{key}/recent.csv"
+URLHAUS_SOURCE_NAME = "abuse.ch URLhaus (recent.csv export)"
+
+
+def _urlhaus_key() -> str:
+    return (
+        os.getenv("URLHAUS_AUTH_KEY")
+        or os.getenv("MALWAREBAZAAR_AUTH_KEY")
+        or ""
+    ).strip()
+
+
 # Downloadable lists: (category, url, format)
 _FEEDS = [
-    ("malware", "https://urlhaus.abuse.ch/downloads/hostfile/", "hosts"),
+    ("malware", URLHAUS_EXPORT_URL, "urlhaus_csv"),
     ("phishing", "https://openphish.com/feed.txt", "urls"),
     ("adult", "https://raw.githubusercontent.com/StevenBlack/hosts/master/extensions/porn/clefspeare13/hosts", "hosts"),
     ("adult", "https://raw.githubusercontent.com/StevenBlack/hosts/master/extensions/porn/sinfonietta/hosts", "hosts"),
@@ -230,10 +255,61 @@ def _download(url: str) -> str:
         data = response.read(MAX_LIST_BYTES + 1)
     if len(data) > MAX_LIST_BYTES:
         raise ValueError("list too large")
+
+    # Some abuse.ch exports are served zipped: read the first file inside.
+    if data[:2] == b"PK":
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            names = [n for n in archive.namelist() if not n.endswith("/")]
+            if not names:
+                raise ValueError("empty zip")
+            if archive.getinfo(names[0]).file_size > MAX_LIST_BYTES:
+                raise ValueError("list too large")
+            data = archive.read(names[0])
+
     return data.decode("utf-8", errors="replace")
 
 
+def _clean_host(host: str) -> str:
+    host = host.strip().lower().rstrip(".")
+    if host and "." in host and host not in ("localhost", "0.0.0.0"):
+        return host
+    return ""
+
+
+def _parse_urlhaus_csv(text: str) -> set[str]:
+    """
+    URLhaus CSV export: comment lines start with '#', then rows like
+    "id","dateadded","url","url_status","last_online","threat","tags",...
+    Only URLs that are still online count, so a host that was cleaned up
+    weeks ago is not flagged.
+    """
+
+    hosts: set[str] = set()
+    rows = (line for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#"))
+
+    for row in csv.reader(rows):
+        url = next((cell for cell in row if cell.startswith(("http://", "https://"))), None)
+        if not url:
+            continue
+
+        statuses = {cell.strip().lower() for cell in row}
+        if "offline" in statuses and "online" not in statuses:
+            continue
+
+        try:
+            host = _clean_host(urlparse(url).hostname or "")
+        except ValueError:
+            continue
+        if host:
+            hosts.add(host)
+
+    return hosts
+
+
 def _parse(text: str, fmt: str) -> set[str]:
+    if fmt == "urlhaus_csv":
+        return _parse_urlhaus_csv(text)
+
     hosts: set[str] = set()
 
     for line in text.splitlines():
@@ -247,8 +323,8 @@ def _parse(text: str, fmt: str) -> set[str]:
             parts = line.split()
             host = parts[1] if len(parts) >= 2 else parts[0]
 
-        host = host.strip().lower().rstrip(".")
-        if host and "." in host and host not in ("localhost", "0.0.0.0"):
+        host = _clean_host(host)
+        if host:
             hosts.add(host)
 
     return hosts
@@ -259,13 +335,32 @@ def refresh_lists() -> None:
     sources: dict = {}
 
     for category, url, fmt in _FEEDS:
+        # Name shown in logs and the status endpoint (never contains a key).
+        name = URLHAUS_SOURCE_NAME if url == URLHAUS_EXPORT_URL else url
+
+        if url == URLHAUS_EXPORT_URL:
+            key = _urlhaus_key()
+            if not key:
+                logger.info(
+                    "Skipping %s: set URLHAUS_AUTH_KEY (or MALWAREBAZAAR_AUTH_KEY)",
+                    name,
+                )
+                sources[name] = {"category": category, "count": 0, "ok": False, "reason": "no Auth-Key"}
+                continue
+            url = url.format(key=key)
+
         try:
             hosts = _parse(_download(url), fmt)
             new_exact.setdefault(category, set()).update(hosts)
-            sources[url] = {"category": category, "count": len(hosts), "ok": True}
+            sources[name] = {"category": category, "count": len(hosts), "ok": True}
         except Exception as exc:  # keep going with the other lists
-            logger.warning("Domain list download failed for %s: %s", url, exc)
-            sources[url] = {"category": category, "count": 0, "ok": False}
+            # The error text can repeat the URL; strip the key out of it.
+            message = str(exc)
+            key = _urlhaus_key()
+            if key:
+                message = message.replace(key, "***")
+            logger.warning("Domain list download failed for %s: %s", name, message)
+            sources[name] = {"category": category, "count": 0, "ok": False}
 
     with _lock:
         for category, hosts in new_exact.items():
