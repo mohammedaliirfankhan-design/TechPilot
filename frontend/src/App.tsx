@@ -11,6 +11,7 @@ import NetworkSecurity from "./pages/NetworkSecurity";
 import FileActivity from "./pages/FileActivity";
 import Notifications from "./pages/Notifications";
 import Activity from "./pages/Activity";
+import Scripts from "./pages/Scripts";
 import Security from "./pages/Security";
 import RemoteSession from "./pages/RemoteSession";
 import Login from "./pages/login";
@@ -36,7 +37,7 @@ import { fetchAccountRole } from "./account";
 import { badgesFromOverview, useOverview } from "./overview";
 import type { AccountRole } from "./account";
 
-type Page = "home" | "devices" | "network-security" | "file-activity" | "notifications" | "security" | "activity";
+type Page = "home" | "devices" | "network-security" | "file-activity" | "notifications" | "security" | "activity" | "scripts";
 
 type AuthScreen =
   | "login"
@@ -53,6 +54,7 @@ const pageTitles: Record<Page, string> = {
   notifications: "Notifications",
   security: "Account security",
   activity: "Activity",
+  scripts: "Scripts",
 };
 
 const pageDescriptions: Record<Page, string> = {
@@ -63,6 +65,7 @@ const pageDescriptions: Record<Page, string> = {
   notifications: "Choose which alerts are emailed to you, and when a quiet PC counts as a problem.",
   security: "Two-step sign-in for your account, and your recent sign-ins.",
   activity: "Everything done in your account, and the commands run in shell sessions.",
+  scripts: "Save scripts and run one on several PCs at once.",
 };
 
 function App() {
@@ -349,6 +352,10 @@ function App() {
       return <Activity token={token} />;
     }
 
+    if (page === "scripts") {
+      return <Scripts token={token} />;
+    }
+
     if (page === "file-activity") {
       return <FileActivity token={token} />;
     }
@@ -398,7 +405,7 @@ function App() {
 
       <div className="tpa-main">
         <Topbar
-          page={page === "security" || page === "activity" ? "home" : page}
+          page={page === "security" || page === "activity" || page === "scripts" ? "home" : page}
           title={pageTitles[page]}
           query={query}
           onQueryChange={setQuery}
