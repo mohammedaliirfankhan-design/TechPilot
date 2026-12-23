@@ -16,6 +16,7 @@ from app.api import shell
 from app.api.downloads import router as downloads_router
 from app.api.account_security import router as account_security_router
 from app.api.activity import router as activity_router
+from app.api.scripts import router as scripts_router
 
 
 app = FastAPI(
@@ -45,6 +46,7 @@ app.include_router(shell.router)
 app.include_router(downloads_router)
 app.include_router(account_security_router)
 app.include_router(activity_router)
+app.include_router(scripts_router)
 
 @app.get("/")
 def root():

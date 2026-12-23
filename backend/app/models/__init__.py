@@ -20,6 +20,7 @@ from app.models.notification_settings import NotificationSettings
 from app.models.file_reputation import FileReputation
 from app.models.sign_in_event import SignInEvent
 from app.models.recovery_code import RecoveryCode
+from app.models.saved_script import SavedScript
 
 __all__ = [
     "User",
@@ -44,4 +45,5 @@ __all__ = [
     "FileReputation",
     "SignInEvent",
     "RecoveryCode",
+    "SavedScript",
 ]
