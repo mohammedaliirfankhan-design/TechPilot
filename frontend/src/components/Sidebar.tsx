@@ -1,4 +1,4 @@
-// sidebar-version: 4
+// sidebar-version: 5
 import { useEffect } from "react";
 import type { ReactNode } from "react";
 
@@ -8,7 +8,7 @@ import { displayNameFromEmail, initialsFor } from "../account";
 import type { AccountRole } from "../account";
 import type { NavBadge } from "../overview";
 
-type Page = "home" | "devices" | "network-security" | "file-activity" | "notifications";
+type Page = "home" | "devices" | "network-security" | "file-activity" | "notifications" | "security";
 
 type SidebarProps = {
   page: Page;
@@ -79,6 +79,16 @@ const NAVIGATION: NavigationItem[] = [
       <>
         <path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
         <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+      </>
+    ),
+  },
+  {
+    key: "security",
+    label: "Account security",
+    icon: (
+      <>
+        <rect x="5" y="11" width="14" height="9" rx="2" />
+        <path d="M8 11V8a4 4 0 0 1 8 0v3" />
       </>
     ),
   },

@@ -1,4 +1,4 @@
-// notifications-page: v6
+// notifications-page: v7
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 const NOTICE_SECONDS = 6;
@@ -20,6 +20,8 @@ type Settings = {
   work_end: string;
   offline_minutes: number;
   reputation_enabled: boolean;
+  // Absent on a server that has not been updated yet.
+  signin_alerts_enabled?: boolean;
 };
 
 type View = {
@@ -558,6 +560,30 @@ function Notifications({ token }: NotificationsProps) {
           )}
         </section>
       )}
+
+      <section className="tph-card np-card" aria-labelledby="np-signin-title">
+        <div className="np-row">
+          <div>
+            <h2 id="np-signin-title">Sign-in alerts</h2>
+            <p className="np-muted">
+              Email when someone signs in to the console from a browser or place not used in the last 30 days. Needs
+              the Email alerts switch at the top to be on.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={Boolean(draft.signin_alerts_enabled)}
+            aria-label="Email me about sign-ins from a new browser or place"
+            className={`np-switch ${draft.signin_alerts_enabled ? "is-on" : ""}`}
+            disabled={!canEdit || busy}
+            onClick={() => change({ signin_alerts_enabled: !draft.signin_alerts_enabled })}
+          >
+            <span />
+          </button>
+        </div>
+      </section>
 
       <section className="tph-card np-card" aria-labelledby="np-hours-title">
         <h2 id="np-hours-title">Working hours</h2>

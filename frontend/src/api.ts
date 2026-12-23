@@ -42,12 +42,22 @@ export type User = {
   email: string;
   is_active: boolean;
   created_at: string;
+  two_factor_enabled?: boolean;
 };
 
 export type AuthResponse = {
   access_token: string;
   token_type: string;
   user: User;
+};
+
+// Sign-in either gives the token, or asks for the code of two-step sign-in first.
+export type LoginResponse = {
+  access_token: string | null;
+  token_type: string;
+  user: User | null;
+  mfa_required: boolean;
+  mfa_token: string | null;
 };
 
 /* =========================================================
@@ -95,7 +105,7 @@ export async function registerUser(
 export async function loginUser(
   email: string,
   password: string,
-): Promise<AuthResponse> {
+): Promise<LoginResponse> {
   const response = await fetch(
     `${API_BASE_URL}/api/v1/auth/login`,
     {
@@ -106,6 +116,44 @@ export async function loginUser(
       body: JSON.stringify({
         email,
         password,
+      }),
+    },
+  );
+
+  if (!response.ok) {
+    let message = "Unable to sign in.";
+
+    try {
+      const error = await response.json();
+
+      if (typeof error.detail === "string") {
+        message = error.detail;
+      }
+    } catch {
+      // Keep default message.
+    }
+
+    throw new Error(message);
+  }
+
+  return response.json();
+}
+
+
+export async function verifyLoginCode(
+  mfaToken: string,
+  code: string,
+): Promise<AuthResponse> {
+  const response = await fetch(
+    `${API_BASE_URL}/api/v1/auth/login/verify`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        mfa_token: mfaToken,
+        code,
       }),
     },
   );
