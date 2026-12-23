@@ -49,6 +49,12 @@ class NotificationSettings(Base):
         Boolean, nullable=False, default=False, server_default=false()
     )
 
+    # Opt-in: email when someone signs in to the console from a browser or
+    # place that has not been used in the last 30 days.
+    signin_alerts_enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
+
     # Working hours, used by the "PC went quiet" alert.
     timezone: Mapped[str] = mapped_column(
         String(64), nullable=False, default="Asia/Kolkata", server_default="Asia/Kolkata"

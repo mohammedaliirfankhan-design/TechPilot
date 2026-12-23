@@ -18,6 +18,8 @@ from app.models.file_event import FileEvent
 from app.models.file_finding import FileFinding
 from app.models.notification_settings import NotificationSettings
 from app.models.file_reputation import FileReputation
+from app.models.sign_in_event import SignInEvent
+from app.models.recovery_code import RecoveryCode
 
 __all__ = [
     "User",
@@ -40,4 +42,6 @@ __all__ = [
     "FileFinding",
     "NotificationSettings",
     "FileReputation",
+    "SignInEvent",
+    "RecoveryCode",
 ]

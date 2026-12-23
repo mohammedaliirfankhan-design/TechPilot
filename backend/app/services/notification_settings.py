@@ -1,4 +1,4 @@
-# notification-settings-version: 2
+# notification-settings-version: 3
 """
 Who gets alert emails, which kinds, and when "working hours" apply.
 
@@ -62,6 +62,7 @@ class Settings:
     work_end: str = DEFAULT_WORK_END
     offline_minutes: int = DEFAULT_OFFLINE_MINUTES
     reputation_enabled: bool = False
+    signin_alerts_enabled: bool = False
 
     def zone(self) -> tzinfo:
         try:
@@ -84,6 +85,7 @@ class Settings:
             "work_end": self.work_end,
             "offline_minutes": self.offline_minutes,
             "reputation_enabled": self.reputation_enabled,
+            "signin_alerts_enabled": self.signin_alerts_enabled,
         }
 
 
@@ -109,6 +111,7 @@ def _from_row(row: NotificationSettings) -> Settings:
         work_end=row.work_end or DEFAULT_WORK_END,
         offline_minutes=row.offline_minutes or DEFAULT_OFFLINE_MINUTES,
         reputation_enabled=bool(row.reputation_enabled),
+        signin_alerts_enabled=bool(row.signin_alerts_enabled),
     )
 
 
@@ -143,6 +146,7 @@ def validate_update(current: Settings, payload: dict) -> Settings:
         work_end=current.work_end,
         offline_minutes=current.offline_minutes,
         reputation_enabled=current.reputation_enabled,
+        signin_alerts_enabled=current.signin_alerts_enabled,
     )
 
     if "email_enabled" in payload:
@@ -154,6 +158,11 @@ def validate_update(current: Settings, payload: dict) -> Settings:
         if not isinstance(payload["reputation_enabled"], bool):
             raise SettingsError("The malware check must be switched on or off.")
         new.reputation_enabled = payload["reputation_enabled"]
+
+    if "signin_alerts_enabled" in payload:
+        if not isinstance(payload["signin_alerts_enabled"], bool):
+            raise SettingsError("Sign-in alerts must be switched on or off.")
+        new.signin_alerts_enabled = payload["signin_alerts_enabled"]
 
     if "notify_email" in payload:
         value = payload["notify_email"]
@@ -236,6 +245,7 @@ def save_settings(db: Session, settings: Settings, updated_by_user_id: int | Non
     row.work_end = settings.work_end
     row.offline_minutes = settings.offline_minutes
     row.reputation_enabled = settings.reputation_enabled
+    row.signin_alerts_enabled = settings.signin_alerts_enabled
     row.updated_by_user_id = updated_by_user_id
 
     db.commit()

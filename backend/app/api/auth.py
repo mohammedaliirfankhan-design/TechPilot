@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
@@ -8,14 +8,18 @@ from app.models.organization_user import OrganizationUser
 from app.models.user import User
 from app.schemas.auth import (
     LoginRequest,
+    LoginResponse,
+    LoginVerifyRequest,
     RegisterRequest,
     TokenResponse,
     UserResponse,
 )
-from app.services import login_guard
+from app.services import login_guard, sign_in_log, two_factor
 from app.services.auth import (
     create_access_token,
+    create_mfa_ticket,
     decode_access_token,
+    decode_mfa_ticket,
     hash_password,
     verify_password,
 )
@@ -99,11 +103,12 @@ def register(
 
 @router.post(
     "/login",
-    response_model=TokenResponse,
+    response_model=LoginResponse,
 )
 def login(
     login_data: LoginRequest,
     request: Request,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
 ):
     email = login_data.email.lower()
@@ -122,6 +127,10 @@ def login(
         user.password_hash,
     ):
         login_guard.record_login_failure(request, email)
+
+        if user:
+            sign_in_log.record_failure(db, user, request, "BAD_PASSWORD")
+
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password.",
@@ -130,7 +139,10 @@ def login(
             },
         )
 
-    login_guard.record_login_success(email)
+    # With two-step sign-in the failures are cleared only after the code is right,
+    # so repeating the password does not give unlimited tries at the code.
+    if not user.two_factor_enabled:
+        login_guard.record_login_success(email)
 
     if not user.is_active:
         raise HTTPException(
@@ -138,12 +150,83 @@ def login(
             detail="This account is inactive.",
         )
 
-    access_token = create_access_token(
-        user.id,
+    if user.two_factor_enabled:
+        return LoginResponse(
+            mfa_required=True,
+            mfa_token=create_mfa_ticket(user.id),
+        )
+
+    return _finish_login(db, user, request, background_tasks)
+
+
+@router.post(
+    "/login/verify",
+    response_model=TokenResponse,
+)
+def login_verify(
+    data: LoginVerifyRequest,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    """Second sign-in step: the code from the authenticator app, or a recovery code."""
+    expired = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Your sign-in session expired. Please sign in again.",
+        headers={
+            "WWW-Authenticate": "Bearer",
+        },
     )
 
+    user_id = decode_mfa_ticket(data.mfa_token)
+
+    if user_id is None:
+        raise expired
+
+    user = db.query(User).filter(User.id == user_id).first()
+
+    if not user or not user.is_active or not user.two_factor_enabled:
+        raise expired
+
+    login_guard.check_login_allowed(request, user.email)
+
+    if two_factor.check_second_factor(db, user, data.code) is None:
+        db.rollback()
+        login_guard.record_login_failure(request, user.email)
+        sign_in_log.record_failure(db, user, request, "BAD_CODE")
+
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="That code is not correct.",
+            headers={
+                "WWW-Authenticate": "Bearer",
+            },
+        )
+
+    db.commit()
+    login_guard.record_login_success(user.email)
+
+    return _finish_login(db, user, request, background_tasks)
+
+
+def _finish_login(
+    db: Session,
+    user: User,
+    request: Request,
+    background_tasks: BackgroundTasks,
+) -> TokenResponse:
+    event = sign_in_log.record_success(db, user, request)
+
+    if event is not None and event.new_device:
+        alert = sign_in_log.prepare_new_device_alert(db, user, event)
+
+        if alert is not None:
+            background_tasks.add_task(sign_in_log.send_alert, *alert)
+
     return TokenResponse(
-        access_token=access_token,
+        access_token=create_access_token(
+            user.id,
+        ),
         user=user,
     )
 

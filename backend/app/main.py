@@ -14,6 +14,7 @@ from app.api.file_security import router as file_security_router
 from app.api.notifications import router as notifications_router
 from app.api import shell
 from app.api.downloads import router as downloads_router
+from app.api.account_security import router as account_security_router
 
 
 app = FastAPI(
@@ -41,6 +42,7 @@ app.include_router(organizations_router)
 app.include_router(device_enrollment_router)
 app.include_router(shell.router)
 app.include_router(downloads_router)
+app.include_router(account_security_router)
 
 @app.get("/")
 def root():
