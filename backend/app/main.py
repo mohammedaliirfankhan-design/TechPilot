@@ -16,6 +16,8 @@ from app.api import shell
 from app.api.downloads import router as downloads_router
 from app.api.account_security import router as account_security_router
 from app.api.activity import router as activity_router
+from app.api.team import router as team_router, public_router as team_public_router
+from app.services.role_guard import RoleGuard
 from app.api.device_groups import router as device_groups_router
 from app.api.scripts import router as scripts_router
 
@@ -25,6 +27,9 @@ app = FastAPI(
     description="Intelligent IT Operations & Secure Remote Support Platform",
     version="0.1.0",
 )
+
+# Added before CORS so that its error answers also carry the CORS headers.
+app.add_middleware(RoleGuard)
 
 app.add_middleware(
     CORSMiddleware,
@@ -47,6 +52,8 @@ app.include_router(shell.router)
 app.include_router(downloads_router)
 app.include_router(account_security_router)
 app.include_router(activity_router)
+app.include_router(team_router)
+app.include_router(team_public_router)
 app.include_router(device_groups_router)
 app.include_router(scripts_router)
 
