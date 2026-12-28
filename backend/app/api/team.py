@@ -164,6 +164,24 @@ def _members(db: Session, organization_id: int):
     )
 
 
+def _reusable_user(db: Session, email: str):
+    """The account for this address, if it can be added to a team.
+
+    None: no such account (a new one is created).
+    A User: the person was removed from a team earlier and belongs to no team now, so the same login is reused.
+    An address that is on any team already gives a 409.
+    """
+    user = db.query(User).filter(User.email == email).first()
+
+    if user is None:
+        return None
+
+    if db.query(OrganizationUser).filter(OrganizationUser.user_id == user.id).first() is not None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="An account with this email already exists.")
+
+    return user
+
+
 def _member_row(db: Session, organization_id: int, user_id: int):
     row = (
         db.query(OrganizationUser, User)
@@ -263,14 +281,20 @@ def create_member(
     role = _role(payload.role)
     email = payload.email.lower()
 
-    if db.query(User).filter(User.email == email).first() is not None:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="An account with this email already exists.")
+    returning = _reusable_user(db, email)
 
     if len(_members(db, organization.id)) >= MAX_MEMBERS:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"A team can have up to {MAX_MEMBERS} people.")
 
-    user = User(email=email, password_hash=hash_password(payload.password), is_active=True)
-    db.add(user)
+    if returning is not None:
+        # Someone removed earlier, added again: same login, new first password.
+        user = returning
+        user.password_hash = hash_password(payload.password)
+        user.is_active = True
+    else:
+        user = User(email=email, password_hash=hash_password(payload.password), is_active=True)
+        db.add(user)
+
     db.flush()
     db.add(OrganizationUser(organization_id=organization.id, user_id=user.id, role=role))
 
@@ -298,8 +322,7 @@ def create_invite(
     role = _role(payload.role)
     email = payload.email.lower()
 
-    if db.query(User).filter(User.email == email).first() is not None:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="An account with this email already exists.")
+    _reusable_user(db, email)
 
     open_invites = (
         db.query(TeamInvite)
@@ -471,11 +494,17 @@ def accept_invite(payload: AcceptBody, request: Request, db: Session = Depends(g
     login_guard.check_register_allowed(request)
     invite = _open_invite(db, payload.token)
 
-    if db.query(User).filter(User.email == invite.email).first() is not None:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="An account with this email already exists.")
+    returning = _reusable_user(db, invite.email)
 
-    user = User(email=invite.email, password_hash=hash_password(payload.password), is_active=True)
-    db.add(user)
+    if returning is not None:
+        # Someone removed earlier, invited again: same login, the password they choose now.
+        user = returning
+        user.password_hash = hash_password(payload.password)
+        user.is_active = True
+    else:
+        user = User(email=invite.email, password_hash=hash_password(payload.password), is_active=True)
+        db.add(user)
+
     db.flush()
     db.add(OrganizationUser(organization_id=invite.organization_id, user_id=user.id, role=invite.role))
     invite.accepted_at = _now()
