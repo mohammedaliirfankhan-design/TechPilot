@@ -1,4 +1,4 @@
-// notifications-page: v8
+// notifications-page: v9
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 const NOTICE_SECONDS = 6;
@@ -8,7 +8,7 @@ const API_BASE_URL = (
   "http://localhost:8000"
 ).replace(/\/+$/, "");
 
-type Category = "files" | "firewall" | "websites" | "offline" | "resources";
+type Category = "files" | "firewall" | "websites" | "offline" | "resources" | "network";
 
 type Settings = {
   email_enabled: boolean;
@@ -80,6 +80,11 @@ const KINDS: { key: Category; title: string; text: string }[] = [
     key: "resources",
     title: "Disk, CPU and memory",
     text: "A PC's disk is nearly full, or its CPU or memory stays high for several minutes. You set the limits below.",
+  },
+  {
+    key: "network",
+    title: "New open ports",
+    text: "A PC starts listening on a network port it has not had open in the last two weeks. This can be a new program, or something that should not be there.",
   },
 ];
 
@@ -458,7 +463,7 @@ function Notifications({ token }: NotificationsProps) {
         <p className="np-muted">Only the kinds you switch on are sent. Everything starts off.</p>
 
         <ul className="np-kinds">
-          {KINDS.filter((kind) => kind.key !== "resources" || "resources" in draft.categories).map((kind) => (
+          {KINDS.filter((kind) => kind.key in draft.categories).map((kind) => (
             <li key={kind.key}>
               <div>
                 <strong id={`np-kind-${kind.key}`}>{kind.title}</strong>
