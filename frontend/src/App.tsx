@@ -12,6 +12,7 @@ import FileActivity from "./pages/FileActivity";
 import Notifications from "./pages/Notifications";
 import Activity from "./pages/Activity";
 import Scripts from "./pages/Scripts";
+import Reports from "./pages/Reports";
 import Security from "./pages/Security";
 import RemoteSession from "./pages/RemoteSession";
 import Login from "./pages/login";
@@ -37,7 +38,7 @@ import { fetchAccountRole } from "./account";
 import { badgesFromOverview, useOverview } from "./overview";
 import type { AccountRole } from "./account";
 
-type Page = "home" | "devices" | "network-security" | "file-activity" | "notifications" | "security" | "activity" | "scripts";
+type Page = "home" | "devices" | "network-security" | "file-activity" | "notifications" | "security" | "activity" | "scripts" | "reports";
 
 type AuthScreen =
   | "login"
@@ -55,6 +56,7 @@ const pageTitles: Record<Page, string> = {
   security: "Account security",
   activity: "Activity",
   scripts: "Scripts",
+  reports: "Reports",
 };
 
 const pageDescriptions: Record<Page, string> = {
@@ -66,6 +68,7 @@ const pageDescriptions: Record<Page, string> = {
   security: "Two-step sign-in for your account, and your recent sign-ins.",
   activity: "Everything done in your account, and the commands run in shell sessions.",
   scripts: "Save scripts and run one on several PCs at once.",
+  reports: "Download your devices, alerts and activity as a spreadsheet (CSV) or a PDF.",
 };
 
 function App() {
@@ -356,6 +359,10 @@ function App() {
       return <Scripts token={token} />;
     }
 
+    if (page === "reports") {
+      return <Reports token={token} />;
+    }
+
     if (page === "file-activity") {
       return <FileActivity token={token} />;
     }
@@ -405,7 +412,7 @@ function App() {
 
       <div className="tpa-main">
         <Topbar
-          page={page === "security" || page === "activity" || page === "scripts" ? "home" : page}
+          page={page === "security" || page === "activity" || page === "scripts" || page === "reports" ? "home" : page}
           title={pageTitles[page]}
           query={query}
           onQueryChange={setQuery}

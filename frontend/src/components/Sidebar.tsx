@@ -1,4 +1,4 @@
-// sidebar-version: 7
+// sidebar-version: 8
 import { useEffect } from "react";
 import type { ReactNode } from "react";
 
@@ -8,7 +8,7 @@ import { displayNameFromEmail, initialsFor } from "../account";
 import type { AccountRole } from "../account";
 import type { NavBadge } from "../overview";
 
-type Page = "home" | "devices" | "network-security" | "file-activity" | "notifications" | "security" | "activity" | "scripts";
+type Page = "home" | "devices" | "network-security" | "file-activity" | "notifications" | "security" | "activity" | "scripts" | "reports";
 
 type SidebarProps = {
   page: Page;
@@ -99,6 +99,19 @@ const NAVIGATION: NavigationItem[] = [
         <path d="m5 8 4 4-4 4" />
         <path d="M12 17h7" />
         <rect x="3" y="4" width="18" height="16" rx="2" />
+      </>
+    ),
+  },
+  {
+    key: "reports",
+    label: "Reports",
+    icon: (
+      <>
+        <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z" />
+        <path d="M14 3v5h5" />
+        <path d="M9 17v-3" />
+        <path d="M12 17v-5" />
+        <path d="M15 17v-2" />
       </>
     ),
   },
