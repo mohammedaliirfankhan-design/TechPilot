@@ -1,4 +1,4 @@
-# device-alerts-version: 1
+# device-alerts-version: 2
 """
 Alerts that come from a device's state rather than from a file event:
 
@@ -6,6 +6,9 @@ Alerts that come from a device's state rather than from a file event:
   dangerous_site   a device connected to a site on the malware/phishing lists
   device_offline   a PC that was working today went quiet during working hours
   device_online    ... and is reporting again
+  high_disk        the disk is nearly full
+  high_cpu         the CPU has stayed busy for several minutes
+  high_memory      memory use has stayed high for several minutes
 
 They are created as findings (same table and screens as the file findings)
 and emailed by the notifier, but ONLY for an account whose owner switched
@@ -273,6 +276,102 @@ def _offline_alerts(db: Any, organization_id: int, settings: Settings, now: date
     return created
 
 
+# ---------------------------------------------------------------- resources
+
+# A PC counts as reporting if its newest reading is this recent.
+RESOURCE_FRESH = timedelta(minutes=10)
+
+# At least this many readings must fall inside the window, so one odd reading is never enough.
+RESOURCE_MIN_READINGS = 3
+
+
+def _resource_alerts(db: Any, organization_id: int, settings: Settings, now: datetime, wanted: set[str]) -> int:
+    from sqlalchemy import func
+
+    from app.models.telemetry import Telemetry
+
+    zone = settings.zone()
+    day = now.astimezone(zone).date().isoformat()
+    window = timedelta(minutes=settings.resource_minutes)
+    created = 0
+
+    for agent in _enrolled_agents(db, organization_id):
+        name = agent.display_name or agent.hostname
+
+        newest = (
+            db.query(Telemetry)
+            .filter(Telemetry.device_id == agent.device_id)
+            .order_by(Telemetry.collected_at.desc(), Telemetry.id.desc())
+            .first()
+        )
+        if newest is None or now - _aware(newest.collected_at) > RESOURCE_FRESH:
+            continue  # asleep or offline: old readings are not a live problem
+
+        if "high_disk" in wanted and newest.disk_percent >= settings.resource_disk_percent:
+            percent = newest.disk_percent
+            created += _create_once(
+                db,
+                organization_id,
+                agent.device_id,
+                Candidate(
+                    rule="high_disk",
+                    title=f"{name}: disk is {percent:.0f}% full",
+                    detail=(
+                        f"The disk is {percent:.0f}% full (your limit is {settings.resource_disk_percent}%). "
+                        "Free up space before it fills completely."
+                    ),
+                    subject=None,
+                    fingerprint=f"res|disk|{agent.device_id}|{day}",
+                    occurred_at=now,
+                    severity="risk" if percent >= 95 else "warn",
+                ),
+            )
+
+        for rule, column, label, limit in (
+            ("high_cpu", Telemetry.cpu_percent, "CPU", settings.resource_cpu_percent),
+            ("high_memory", Telemetry.memory_percent, "Memory", settings.resource_memory_percent),
+        ):
+            if rule not in wanted:
+                continue
+
+            count, first, lowest, average = (
+                db.query(
+                    func.count(Telemetry.id),
+                    func.min(Telemetry.collected_at),
+                    func.min(column),
+                    func.avg(column),
+                )
+                .filter(Telemetry.device_id == agent.device_id, Telemetry.collected_at >= now - window)
+                .one()
+            )
+
+            if count < RESOURCE_MIN_READINGS or first is None or lowest is None:
+                continue
+
+            # The readings must cover (nearly) the whole window, and every one must be over the limit.
+            if now - _aware(first) < window * 0.7 or lowest < limit:
+                continue
+
+            created += _create_once(
+                db,
+                organization_id,
+                agent.device_id,
+                Candidate(
+                    rule=rule,
+                    title=f"{name}: {label.lower()} is high",
+                    detail=(
+                        f"{label} has stayed at {lowest:.0f}% or more for the last {settings.resource_minutes} minutes "
+                        f"(average {average:.0f}%, your limit is {limit}%). Check what is using it."
+                    ),
+                    subject=None,
+                    fingerprint=f"res|{rule}|{agent.device_id}|{day}",
+                    occurred_at=now,
+                ),
+            )
+
+    return created
+
+
 # ---------------------------------------------------------------- driver
 
 def evaluate_org(db: Any, organization_id: int, now: datetime | None = None) -> int:
@@ -292,6 +391,9 @@ def evaluate_org(db: Any, organization_id: int, now: datetime | None = None) -> 
 
     if "device_offline" in wanted:
         created += _offline_alerts(db, organization_id, settings, now)
+
+    if wanted & {"high_disk", "high_cpu", "high_memory"}:
+        created += _resource_alerts(db, organization_id, settings, now, wanted)
 
     db.commit()
     return created

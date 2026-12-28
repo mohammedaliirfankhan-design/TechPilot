@@ -55,6 +55,24 @@ class NotificationSettings(Base):
         Boolean, nullable=False, default=False, server_default=false()
     )
 
+    # Opt-in: alerts for a PC whose disk is nearly full, or whose CPU or memory
+    # stays high. The limits are the owner's.
+    cat_resources: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
+    resource_disk_percent: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=90, server_default=text("90")
+    )
+    resource_cpu_percent: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=90, server_default=text("90")
+    )
+    resource_memory_percent: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=90, server_default=text("90")
+    )
+    resource_minutes: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=10, server_default=text("10")
+    )
+
     # Working hours, used by the "PC went quiet" alert.
     timezone: Mapped[str] = mapped_column(
         String(64), nullable=False, default="Asia/Kolkata", server_default="Asia/Kolkata"

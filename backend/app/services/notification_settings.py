@@ -1,4 +1,4 @@
-# notification-settings-version: 3
+# notification-settings-version: 4
 """
 Who gets alert emails, which kinds, and when "working hours" apply.
 
@@ -21,7 +21,7 @@ from app.models.notification_settings import NotificationSettings
 from app.models.organization_user import OrganizationUser
 from app.models.user import User
 
-CATEGORIES = ("files", "firewall", "websites", "offline")
+CATEGORIES = ("files", "firewall", "websites", "offline", "resources")
 
 # Which kind of alert each finding rule belongs to.
 RULE_CATEGORY = {
@@ -33,6 +33,9 @@ RULE_CATEGORY = {
     "dangerous_site": "websites",
     "device_offline": "offline",
     "device_online": "offline",
+    "high_disk": "resources",
+    "high_cpu": "resources",
+    "high_memory": "resources",
 }
 
 DEFAULT_TIMEZONE = "Asia/Kolkata"
@@ -41,6 +44,10 @@ DEFAULT_WORK_START = "09:00"
 DEFAULT_WORK_END = "19:00"
 DEFAULT_OFFLINE_MINUTES = 120
 OFFLINE_MINUTES_RANGE = (30, 720)
+RESOURCE_PERCENT_RANGE = (50, 99)
+RESOURCE_MINUTES_RANGE = (5, 60)
+DEFAULT_RESOURCE_PERCENT = 90
+DEFAULT_RESOURCE_MINUTES = 10
 
 _EMAIL_RE = re.compile(r"^[^@\s,;<>\"'()\[\]\\]+@[^@\s,;<>\"'()\[\]\\]+\.[^@\s,;<>\"'()\[\]\\]+$")
 _TIME_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
@@ -63,6 +70,10 @@ class Settings:
     offline_minutes: int = DEFAULT_OFFLINE_MINUTES
     reputation_enabled: bool = False
     signin_alerts_enabled: bool = False
+    resource_disk_percent: int = DEFAULT_RESOURCE_PERCENT
+    resource_cpu_percent: int = DEFAULT_RESOURCE_PERCENT
+    resource_memory_percent: int = DEFAULT_RESOURCE_PERCENT
+    resource_minutes: int = DEFAULT_RESOURCE_MINUTES
 
     def zone(self) -> tzinfo:
         try:
@@ -86,6 +97,10 @@ class Settings:
             "offline_minutes": self.offline_minutes,
             "reputation_enabled": self.reputation_enabled,
             "signin_alerts_enabled": self.signin_alerts_enabled,
+            "resource_disk_percent": self.resource_disk_percent,
+            "resource_cpu_percent": self.resource_cpu_percent,
+            "resource_memory_percent": self.resource_memory_percent,
+            "resource_minutes": self.resource_minutes,
         }
 
 
@@ -104,6 +119,7 @@ def _from_row(row: NotificationSettings) -> Settings:
             "firewall": bool(row.cat_firewall),
             "websites": bool(row.cat_websites),
             "offline": bool(row.cat_offline),
+            "resources": bool(row.cat_resources),
         },
         timezone=row.timezone or DEFAULT_TIMEZONE,
         work_days=days or DEFAULT_WORK_DAYS,
@@ -112,6 +128,10 @@ def _from_row(row: NotificationSettings) -> Settings:
         offline_minutes=row.offline_minutes or DEFAULT_OFFLINE_MINUTES,
         reputation_enabled=bool(row.reputation_enabled),
         signin_alerts_enabled=bool(row.signin_alerts_enabled),
+        resource_disk_percent=row.resource_disk_percent or DEFAULT_RESOURCE_PERCENT,
+        resource_cpu_percent=row.resource_cpu_percent or DEFAULT_RESOURCE_PERCENT,
+        resource_memory_percent=row.resource_memory_percent or DEFAULT_RESOURCE_PERCENT,
+        resource_minutes=row.resource_minutes or DEFAULT_RESOURCE_MINUTES,
     )
 
 
@@ -147,6 +167,10 @@ def validate_update(current: Settings, payload: dict) -> Settings:
         offline_minutes=current.offline_minutes,
         reputation_enabled=current.reputation_enabled,
         signin_alerts_enabled=current.signin_alerts_enabled,
+        resource_disk_percent=current.resource_disk_percent,
+        resource_cpu_percent=current.resource_cpu_percent,
+        resource_memory_percent=current.resource_memory_percent,
+        resource_minutes=current.resource_minutes,
     )
 
     if "email_enabled" in payload:
@@ -224,6 +248,26 @@ def validate_update(current: Settings, payload: dict) -> Settings:
             raise SettingsError(f"Choose between {low} and {high} minutes of silence.")
         new.offline_minutes = minutes
 
+    low, high = RESOURCE_PERCENT_RANGE
+
+    for key, label in (
+        ("resource_disk_percent", "disk"),
+        ("resource_cpu_percent", "CPU"),
+        ("resource_memory_percent", "memory"),
+    ):
+        if key in payload:
+            value = payload[key]
+            if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+                raise SettingsError(f"Choose a {label} limit between {low}% and {high}%.")
+            setattr(new, key, value)
+
+    if "resource_minutes" in payload:
+        value = payload["resource_minutes"]
+        low_m, high_m = RESOURCE_MINUTES_RANGE
+        if isinstance(value, bool) or not isinstance(value, int) or not low_m <= value <= high_m:
+            raise SettingsError(f"Choose between {low_m} and {high_m} minutes for CPU and memory.")
+        new.resource_minutes = value
+
     return new
 
 
@@ -239,6 +283,11 @@ def save_settings(db: Session, settings: Settings, updated_by_user_id: int | Non
     row.cat_firewall = settings.categories["firewall"]
     row.cat_websites = settings.categories["websites"]
     row.cat_offline = settings.categories["offline"]
+    row.cat_resources = settings.categories["resources"]
+    row.resource_disk_percent = settings.resource_disk_percent
+    row.resource_cpu_percent = settings.resource_cpu_percent
+    row.resource_memory_percent = settings.resource_memory_percent
+    row.resource_minutes = settings.resource_minutes
     row.timezone = settings.timezone
     row.work_days = ",".join(str(d) for d in settings.work_days)
     row.work_start = settings.work_start
