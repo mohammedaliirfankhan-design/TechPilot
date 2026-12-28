@@ -1,4 +1,4 @@
-// sidebar-version: 8
+// sidebar-version: 9
 import { useEffect } from "react";
 import type { ReactNode } from "react";
 
@@ -8,7 +8,7 @@ import { displayNameFromEmail, initialsFor } from "../account";
 import type { AccountRole } from "../account";
 import type { NavBadge } from "../overview";
 
-type Page = "home" | "devices" | "network-security" | "file-activity" | "notifications" | "security" | "activity" | "scripts" | "reports";
+type Page = "home" | "devices" | "network-security" | "file-activity" | "notifications" | "security" | "activity" | "scripts" | "reports" | "team";
 
 type SidebarProps = {
   page: Page;
@@ -112,6 +112,18 @@ const NAVIGATION: NavigationItem[] = [
         <path d="M9 17v-3" />
         <path d="M12 17v-5" />
         <path d="M15 17v-2" />
+      </>
+    ),
+  },
+  {
+    key: "team",
+    label: "Team",
+    icon: (
+      <>
+        <circle cx="9" cy="8" r="3.2" />
+        <path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6" />
+        <path d="M16 5.2a3.2 3.2 0 0 1 0 5.6" />
+        <path d="M18 14.4c1.9.8 3 2.7 3 5.6" />
       </>
     ),
   },
@@ -227,7 +239,7 @@ function Sidebar({
         <nav className="tpa-nav" aria-label="Workspace">
           <p className="tpa-nav-label">Workspace</p>
 
-          {NAVIGATION.filter((item) => item.key !== "scripts" || role === "owner").map((item) => {
+          {NAVIGATION.filter((item) => (item.key !== "scripts" && item.key !== "team") || role === "owner").map((item) => {
             const active = page === item.key;
             const badge = badges[item.key];
 

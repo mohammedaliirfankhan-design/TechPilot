@@ -1,4 +1,5 @@
 // devices-page: groups-v1
+// devices-permissions: v1
 import {
   useEffect,
   useMemo,
@@ -33,13 +34,18 @@ type DevicesProps = {
   searchQuery?: string;
   onDeviceSelect?: (deviceId: string) => void;
   token: string;
+  /** Owner, Technician or Viewer. Unknown (an older server) shows everything, and the server still decides. */
+  permission?: "OWNER" | "TECHNICIAN" | "VIEWER" | null;
 };
 
 function Devices({
   searchQuery = "",
   token,
   onDeviceSelect,
+  permission = null,
 }: DevicesProps) {
+  const canAdd = permission === null || permission === "OWNER";
+  const canEdit = permission !== "VIEWER";
   const [agents, setAgents] = useState<Agent[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -260,6 +266,7 @@ function Devices({
           ungrouped={ungroupedCount}
         />
 
+        {canAdd && (
         <button
           ref={addButtonRef}
           type="button"
@@ -280,6 +287,7 @@ function Devices({
           </svg>
           Add device
         </button>
+        )}
         </div>
       </div>
 
@@ -365,10 +373,12 @@ function Devices({
                           <GroupBadge name={groups[agent.device_id]} />
                         )}
                       </button>
-                      <EditButton
-                        label={`Edit ${deviceName(agent)}`}
-                        onClick={() => setEditing(agent)}
-                      />
+                      {canEdit && (
+                        <EditButton
+                          label={`Edit ${deviceName(agent)}`}
+                          onClick={() => setEditing(agent)}
+                        />
+                      )}
                     </td>
                     <td>
                       {agent.operating_system}{" "}

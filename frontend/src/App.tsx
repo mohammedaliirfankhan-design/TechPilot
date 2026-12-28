@@ -13,6 +13,10 @@ import Notifications from "./pages/Notifications";
 import Activity from "./pages/Activity";
 import Scripts from "./pages/Scripts";
 import Reports from "./pages/Reports";
+import Team from "./pages/Team";
+import AcceptInvite from "./pages/AcceptInvite";
+import { fetchMyRole } from "./team";
+import type { PermissionRole } from "./team";
 import Security from "./pages/Security";
 import RemoteSession from "./pages/RemoteSession";
 import Login from "./pages/login";
@@ -38,7 +42,7 @@ import { fetchAccountRole } from "./account";
 import { badgesFromOverview, useOverview } from "./overview";
 import type { AccountRole } from "./account";
 
-type Page = "home" | "devices" | "network-security" | "file-activity" | "notifications" | "security" | "activity" | "scripts" | "reports";
+type Page = "home" | "devices" | "network-security" | "file-activity" | "notifications" | "security" | "activity" | "scripts" | "reports" | "team";
 
 type AuthScreen =
   | "login"
@@ -57,6 +61,7 @@ const pageTitles: Record<Page, string> = {
   activity: "Activity",
   scripts: "Scripts",
   reports: "Reports",
+  team: "Team",
 };
 
 const pageDescriptions: Record<Page, string> = {
@@ -69,6 +74,7 @@ const pageDescriptions: Record<Page, string> = {
   activity: "Everything done in your account, and the commands run in shell sessions.",
   scripts: "Save scripts and run one on several PCs at once.",
   reports: "Download your devices, alerts and activity as a spreadsheet (CSV) or a PDF.",
+  team: "Who can sign in, and what each person may do.",
 };
 
 function App() {
@@ -81,6 +87,9 @@ function App() {
     remoteParams.get(
       "remote_session",
     );
+
+  // An invitation link (?invite=...) opens the "Join" page before anything else.
+  const [inviteToken, setInviteToken] = useState<string | null>(() => remoteParams.get("invite"));
 
   const [token, setToken] =
     useState<string | null>(() =>
@@ -116,6 +125,8 @@ function App() {
   const [role, setRole] =
     useState<AccountRole | null>(null);
 
+  const [myRole, setMyRole] = useState<PermissionRole | null>(null);
+
   const signedIn = Boolean(token && currentUser);
 
   // Owner or Member, shown under your name in the sidebar. Any problem: no role line.
@@ -130,6 +141,26 @@ function App() {
     void fetchAccountRole(token).then((value) => {
       if (!cancelled) {
         setRole(value);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [token, signedIn]);
+
+  // Owner, Technician or Viewer decides which buttons are shown. The server enforces it as well.
+  useEffect(() => {
+    if (!token || !signedIn) {
+      setMyRole(null);
+      return;
+    }
+
+    let cancelled = false;
+
+    void fetchMyRole(token).then((value) => {
+      if (!cancelled) {
+        setMyRole(value);
       }
     });
 
@@ -274,6 +305,28 @@ function App() {
   }
 
   if (!token || !currentUser) {
+    if (inviteToken) {
+      const leaveInvite = () => {
+        window.history.replaceState(null, "", window.location.pathname);
+        setInviteToken(null);
+      };
+
+      return (
+        <AcceptInvite
+          inviteToken={inviteToken}
+          onDone={(accessToken) => {
+            leaveInvite();
+            handleAuthenticated(accessToken);
+          }}
+          onCancel={() => {
+            leaveInvite();
+            setShowLanding(false);
+            setAuthScreen("login");
+          }}
+        />
+      );
+    }
+
     if (showLanding) {
       return (
         <Landing
@@ -363,6 +416,10 @@ function App() {
       return <Reports token={token} />;
     }
 
+    if (page === "team") {
+      return <Team token={token} />;
+    }
+
     if (page === "file-activity") {
       return <FileActivity token={token} />;
     }
@@ -386,6 +443,7 @@ function App() {
       <Devices
         searchQuery={query}
         token={token}
+        permission={myRole}
         onDeviceSelect={
           setSelectedDeviceId
         }
@@ -412,7 +470,7 @@ function App() {
 
       <div className="tpa-main">
         <Topbar
-          page={page === "security" || page === "activity" || page === "scripts" || page === "reports" ? "home" : page}
+          page={page === "security" || page === "activity" || page === "scripts" || page === "reports" || page === "team" ? "home" : page}
           title={pageTitles[page]}
           query={query}
           onQueryChange={setQuery}
