@@ -1,4 +1,4 @@
-// notifications-page: v7
+// notifications-page: v8
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 const NOTICE_SECONDS = 6;
@@ -8,7 +8,7 @@ const API_BASE_URL = (
   "http://localhost:8000"
 ).replace(/\/+$/, "");
 
-type Category = "files" | "firewall" | "websites" | "offline";
+type Category = "files" | "firewall" | "websites" | "offline" | "resources";
 
 type Settings = {
   email_enabled: boolean;
@@ -22,6 +22,11 @@ type Settings = {
   reputation_enabled: boolean;
   // Absent on a server that has not been updated yet.
   signin_alerts_enabled?: boolean;
+  // Absent on a server that has not been updated yet.
+  resource_disk_percent?: number;
+  resource_cpu_percent?: number;
+  resource_memory_percent?: number;
+  resource_minutes?: number;
 };
 
 type View = {
@@ -71,7 +76,19 @@ const KINDS: { key: Category; title: string; text: string }[] = [
     title: "A PC goes quiet",
     text: "A PC that was working today stops reporting during working hours. You also get a note when it is back.",
   },
+  {
+    key: "resources",
+    title: "Disk, CPU and memory",
+    text: "A PC's disk is nearly full, or its CPU or memory stays high for several minutes. You set the limits below.",
+  },
 ];
+
+const PERCENT_CHOICES = [70, 75, 80, 85, 90, 95, 98];
+const RESOURCE_MINUTE_CHOICES = [5, 10, 15, 30, 60];
+
+function withCurrent(choices: number[], current: number): number[] {
+  return choices.includes(current) ? choices : [...choices, current].sort((a, b) => a - b);
+}
 
 const DAYS: { value: number; short: string; long: string }[] = [
   { value: 1, short: "Mon", long: "Monday" },
@@ -441,7 +458,7 @@ function Notifications({ token }: NotificationsProps) {
         <p className="np-muted">Only the kinds you switch on are sent. Everything starts off.</p>
 
         <ul className="np-kinds">
-          {KINDS.map((kind) => (
+          {KINDS.filter((kind) => kind.key !== "resources" || "resources" in draft.categories).map((kind) => (
             <li key={kind.key}>
               <div>
                 <strong id={`np-kind-${kind.key}`}>{kind.title}</strong>
@@ -465,6 +482,82 @@ function Notifications({ token }: NotificationsProps) {
           ))}
         </ul>
       </section>
+
+      {draft.resource_disk_percent !== undefined && "resources" in draft.categories && (
+        <section className="tph-card np-card" aria-labelledby="np-res-title">
+          <h2 id="np-res-title">Disk, CPU and memory limits</h2>
+          <p className="np-muted">
+            Used by &ldquo;Disk, CPU and memory&rdquo; above. CPU and memory only count when they stay over the limit for the whole
+            time you choose, so a short busy moment is ignored. You get at most one alert per PC per problem per day.
+          </p>
+
+          <div className="np-grid">
+            <div className="np-field">
+              <label htmlFor="np-res-disk">Disk is full at</label>
+              <select
+                id="np-res-disk"
+                value={draft.resource_disk_percent}
+                disabled={!canEdit || busy}
+                onChange={(event) => change({ resource_disk_percent: Number(event.target.value) })}
+              >
+                {withCurrent(PERCENT_CHOICES, draft.resource_disk_percent).map((value) => (
+                  <option key={value} value={value}>
+                    {value}% full
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="np-field">
+              <label htmlFor="np-res-cpu">CPU is high at</label>
+              <select
+                id="np-res-cpu"
+                value={draft.resource_cpu_percent ?? 90}
+                disabled={!canEdit || busy}
+                onChange={(event) => change({ resource_cpu_percent: Number(event.target.value) })}
+              >
+                {withCurrent(PERCENT_CHOICES, draft.resource_cpu_percent ?? 90).map((value) => (
+                  <option key={value} value={value}>
+                    {value}% or more
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="np-field">
+              <label htmlFor="np-res-mem">Memory is high at</label>
+              <select
+                id="np-res-mem"
+                value={draft.resource_memory_percent ?? 90}
+                disabled={!canEdit || busy}
+                onChange={(event) => change({ resource_memory_percent: Number(event.target.value) })}
+              >
+                {withCurrent(PERCENT_CHOICES, draft.resource_memory_percent ?? 90).map((value) => (
+                  <option key={value} value={value}>
+                    {value}% or more
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="np-field">
+              <label htmlFor="np-res-min">CPU and memory must stay high for</label>
+              <select
+                id="np-res-min"
+                value={draft.resource_minutes ?? 10}
+                disabled={!canEdit || busy}
+                onChange={(event) => change({ resource_minutes: Number(event.target.value) })}
+              >
+                {withCurrent(RESOURCE_MINUTE_CHOICES, draft.resource_minutes ?? 10).map((value) => (
+                  <option key={value} value={value}>
+                    {value} minutes
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </section>
+      )}
 
       {reputation && (
         <section className="tph-card np-card" aria-labelledby="np-rep-title">
