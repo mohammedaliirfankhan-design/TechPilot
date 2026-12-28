@@ -27,12 +27,19 @@ import {
   isOlderVersion,
 } from "../lib/agentVersion";
 
+import { friendlyError } from "../lib/apiError";
+import type { PermissionRole } from "../team";
+
 import "../pages.css";
+
+// details-permissions: v1
 
 type DeviceDetailsProps = {
   deviceId: string;
   token: string;
   onBack: () => void;
+  /** Owner, Technician or Viewer. Unknown (an older server) shows everything, and the server still decides. */
+  permission?: PermissionRole | null;
 };
 
 function BackButton({ onBack }: { onBack: () => void }) {
@@ -60,7 +67,11 @@ function DeviceDetails({
   deviceId,
   onBack,
   token,
+  permission = null,
 }: DeviceDetailsProps) {
+  // A Viewer looks only. Only the owner removes devices.
+  const canControl = permission !== "VIEWER";
+  const canRemove = permission === null || permission === "OWNER";
   const [device, setDevice] = useState<Agent | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -280,11 +291,7 @@ function DeviceDetails({
     } catch (error) {
       console.error("[REMOTE] Failed to start session:", error);
 
-      setSessionError(
-        error instanceof Error
-          ? error.message
-          : "Failed to start remote session.",
-      );
+      setSessionError(friendlyError(error, "Failed to start remote session."));
     } finally {
       setStartingSession(false);
     }
@@ -341,9 +348,7 @@ function DeviceDetails({
     } catch (error) {
       console.error("[SHELL] Failed to create shell session:", error);
 
-      setShellError(
-        error instanceof Error ? error.message : "Failed to open remote shell.",
-      );
+      setShellError(friendlyError(error, "Failed to open remote shell."));
     } finally {
       setOpeningShell(false);
     }
@@ -589,6 +594,7 @@ function DeviceDetails({
         </div>
 
         <div className="tpp-device-actions">
+          {canControl && (
           <button
             type="button"
             className="tpa-btn tpa-btn-primary"
@@ -611,7 +617,14 @@ function DeviceDetails({
             </svg>
             {startingSession ? "Starting session…" : "Start remote session"}
           </button>
+          )}
         </div>
+
+        {!canControl && (
+          <p className="tpp-muted tpp-small" role="note">
+            View only: your role cannot start a remote session or open a shell. Ask the account owner if you need it.
+          </p>
+        )}
 
         {sessionError && (
           <p className="tpp-inline-error" role="alert">
@@ -623,6 +636,7 @@ function DeviceDetails({
       <div className="tpp-grid">
         {/* ================= REMOTE SHELL ================= */}
 
+        {canControl && (
         <section className="tpp-card tpp-shell-card" aria-labelledby="tpp-shell-title">
           <div className="tpp-card-head">
             <div>
@@ -747,6 +761,7 @@ function DeviceDetails({
             </p>
           )}
         </section>
+        )}
 
         {/* ================= DEVICE INFORMATION ================= */}
 
@@ -794,6 +809,7 @@ function DeviceDetails({
 
       {/* ================= REMOVE DEVICE ================= */}
 
+      {canRemove && (
       <section className="tpp-card tpp-danger" aria-labelledby="tpp-remove-title">
         <div>
           <h2 id="tpp-remove-title" className="tpp-card-title">
@@ -818,6 +834,7 @@ function DeviceDetails({
           Remove device
         </button>
       </section>
+      )}
 
       {confirmRemove && (
         <div

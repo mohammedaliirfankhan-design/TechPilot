@@ -427,11 +427,13 @@ function App() {
       return <NetworkSecurity token={token} />;
     }
 
+    // details-permission: v1
     if (selectedDeviceId) {
       return (
         <DeviceDetails
           deviceId={selectedDeviceId}
           token={token}
+          permission={myRole}
           onBack={() =>
             setSelectedDeviceId(null)
           }
@@ -461,6 +463,7 @@ function App() {
         page={page}
         email={currentUser.email}
         role={role}
+        permission={myRole}
         badges={badgesFromOverview(overview)}
         mobileOpen={navOpen}
         onCloseMobile={closeNav}

@@ -1,4 +1,4 @@
-// sidebar-version: 9
+// sidebar-version: 10
 import { useEffect } from "react";
 import type { ReactNode } from "react";
 
@@ -6,6 +6,7 @@ import Logo from "./Logo";
 import ThemeToggle from "./ThemeToggle";
 import { displayNameFromEmail, initialsFor } from "../account";
 import type { AccountRole } from "../account";
+import type { PermissionRole } from "../team";
 import type { NavBadge } from "../overview";
 
 type Page = "home" | "devices" | "network-security" | "file-activity" | "notifications" | "security" | "activity" | "scripts" | "reports" | "team";
@@ -14,6 +15,8 @@ type SidebarProps = {
   page: Page;
   email: string;
   role?: AccountRole | null;
+  // The exact role (Owner, Technician or Viewer). Used for the line under your name.
+  permission?: PermissionRole | null;
   // Small numbers on menu items, for example PCs that are offline.
   badges?: Partial<Record<Page, NavBadge>>;
   mobileOpen: boolean;
@@ -161,6 +164,7 @@ function Sidebar({
   page,
   email,
   role = null,
+  permission = null,
   badges = {},
   mobileOpen,
   onCloseMobile,
@@ -195,7 +199,16 @@ function Sidebar({
 
   const name = displayNameFromEmail(email);
   const initials = initialsFor(name);
-  const secondLine = role === "owner" ? "Owner" : role === "member" ? "Member" : email;
+  const secondLine =
+    role === "owner"
+      ? "Owner"
+      : permission === "TECHNICIAN"
+        ? "Technician"
+        : permission === "VIEWER"
+          ? "Viewer"
+          : role === "member"
+            ? "Member"
+            : email;
 
   return (
     <>
