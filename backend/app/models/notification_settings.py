@@ -60,6 +60,10 @@ class NotificationSettings(Base):
     cat_resources: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=false()
     )
+    # Opt-in: alert when a PC starts listening on a port it has not had open lately.
+    cat_network: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
     resource_disk_percent: Mapped[int] = mapped_column(
         Integer, nullable=False, default=90, server_default=text("90")
     )

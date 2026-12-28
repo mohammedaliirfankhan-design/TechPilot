@@ -1,4 +1,4 @@
-# device-alerts-version: 2
+# device-alerts-version: 3
 """
 Alerts that come from a device's state rather than from a file event:
 
@@ -9,6 +9,7 @@ Alerts that come from a device's state rather than from a file event:
   high_disk        the disk is nearly full
   high_cpu         the CPU has stayed busy for several minutes
   high_memory      memory use has stayed high for several minutes
+  new_port         a PC started listening on a TCP port it has not had open in two weeks
 
 They are created as findings (same table and screens as the file findings)
 and emailed by the notifier, but ONLY for an account whose owner switched
@@ -372,6 +373,158 @@ def _resource_alerts(db: Any, organization_id: int, settings: Settings, now: dat
     return created
 
 
+# ---------------------------------------------------------------- new open ports
+
+# A network snapshot older than this is a sleeping or offline PC, not a live problem.
+PORT_FRESH = timedelta(minutes=10)
+
+# A port counts as "new" only if this PC has not had it open in the last two weeks.
+PORT_BASELINE = timedelta(days=14)
+
+# ... and only once we have watched the PC long enough to know what is normal for it.
+PORT_MIN_BASELINE_SNAPSHOTS = 3
+PORT_MIN_BASELINE_SPAN = timedelta(hours=1)
+
+# Ports from here up are picked at random by programs for short-lived use.
+PORT_EPHEMERAL_FROM = 49152
+
+# A software install can open many ports at once: report a few, not a flood.
+PORT_MAX_PER_PASS = 5
+
+PORT_RISKY = {
+    21: "FTP",
+    23: "Telnet",
+    445: "Windows file sharing (SMB)",
+    3389: "Remote Desktop",
+    5900: "VNC remote control",
+}
+
+
+def _exposed_ports(db: Any, snapshot_id: int) -> dict[tuple[str, int, str], str]:
+    """TCP ports a snapshot shows open to the network (not localhost), as {(protocol, port, program): address}."""
+
+    from app.models.network_listener import NetworkListener
+
+    found: dict[tuple[str, int, str], str] = {}
+
+    rows = (
+        db.query(NetworkListener.protocol, NetworkListener.bind_address, NetworkListener.port, NetworkListener.process_name)
+        .filter(NetworkListener.snapshot_id == snapshot_id)
+        .all()
+    )
+
+    for protocol, bind_address, port, process_name in rows:
+        if str(protocol or "").upper() != "TCP":
+            continue
+
+        if not port or port <= 0 or port >= PORT_EPHEMERAL_FROM:
+            continue
+
+        if str(bind_address or "").strip().lower() in ("127.0.0.1", "::1", "localhost"):
+            continue
+
+        found[("TCP", int(port), str(process_name or "").strip().lower())] = str(bind_address or "")
+
+    return found
+
+
+def _port_alerts(db: Any, organization_id: int, settings: Settings, now: datetime) -> int:
+    from sqlalchemy import func
+
+    from app.models.network_listener import NetworkListener
+    from app.models.network_snapshot import NetworkSnapshot
+
+    created = 0
+
+    for agent in _enrolled_agents(db, organization_id):
+        name = agent.display_name or agent.hostname
+
+        snapshots = (
+            db.query(NetworkSnapshot)
+            .filter(NetworkSnapshot.device_id == agent.device_id, NetworkSnapshot.organization_id == organization_id)
+            .order_by(NetworkSnapshot.collected_at.desc(), NetworkSnapshot.id.desc())
+            .limit(2)
+            .all()
+        )
+        if len(snapshots) < 2:
+            continue
+
+        latest, previous = snapshots
+
+        if now - _aware(latest.collected_at) > PORT_FRESH:
+            continue
+
+        current = _exposed_ports(db, latest.id)
+        newly = [key for key in current if key not in _exposed_ports(db, previous.id)]
+        if not newly:
+            continue
+
+        # Cheap checks passed: now compare with everything this PC has had open lately.
+        window_start = latest.collected_at - PORT_BASELINE
+        count, earliest = (
+            db.query(func.count(NetworkSnapshot.id), func.min(NetworkSnapshot.collected_at))
+            .filter(
+                NetworkSnapshot.device_id == agent.device_id,
+                NetworkSnapshot.collected_at < latest.collected_at,
+                NetworkSnapshot.collected_at >= window_start,
+            )
+            .one()
+        )
+        if count < PORT_MIN_BASELINE_SNAPSHOTS or earliest is None:
+            continue
+        if _aware(latest.collected_at) - _aware(earliest) < PORT_MIN_BASELINE_SPAN:
+            continue
+
+        seen_rows = (
+            db.query(NetworkListener.protocol, NetworkListener.port, NetworkListener.process_name)
+            .join(NetworkSnapshot, NetworkSnapshot.id == NetworkListener.snapshot_id)
+            .filter(
+                NetworkSnapshot.device_id == agent.device_id,
+                NetworkSnapshot.collected_at < latest.collected_at,
+                NetworkSnapshot.collected_at >= window_start,
+                NetworkListener.port.in_({key[1] for key in newly}),
+            )
+            .distinct()
+            .all()
+        )
+        seen = {(str(p or "").upper(), int(port), str(proc or "").strip().lower()) for p, port, proc in seen_rows}
+
+        made = 0
+
+        for key in sorted(newly, key=lambda k: k[1]):
+            if key in seen or made >= PORT_MAX_PER_PASS:
+                continue
+
+            _protocol, port, program = key
+            address = current[key]
+            who = f"opened by {program}" if program else "opened by a program we could not name"
+            exposure = "the whole network" if address in ("0.0.0.0", "::", "") else address
+            risky = PORT_RISKY.get(port)
+
+            made += _create_once(
+                db,
+                organization_id,
+                agent.device_id,
+                Candidate(
+                    rule="new_port",
+                    title=f"{name}: new open port {port}"[:200],
+                    detail=(
+                        f"TCP port {port}{f' ({risky})' if risky else ''} is now open to {exposure}, {who}. "
+                        f"It was not open on this PC in the last {PORT_BASELINE.days} days. "
+                        "If you do not recognise it, check the PC."
+                    )[:1000],
+                    subject=None,
+                    fingerprint=f"port|{agent.device_id}|{port}|{program}"[:200],
+                    occurred_at=now,
+                    severity="risk" if risky else "warn",
+                ),
+            )
+
+        created += made
+
+    return created
+
+
 # ---------------------------------------------------------------- driver
 
 def evaluate_org(db: Any, organization_id: int, now: datetime | None = None) -> int:
@@ -394,6 +547,9 @@ def evaluate_org(db: Any, organization_id: int, now: datetime | None = None) -> 
 
     if wanted & {"high_disk", "high_cpu", "high_memory"}:
         created += _resource_alerts(db, organization_id, settings, now, wanted)
+
+    if "new_port" in wanted:
+        created += _port_alerts(db, organization_id, settings, now)
 
     db.commit()
     return created

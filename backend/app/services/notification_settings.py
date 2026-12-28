@@ -1,4 +1,4 @@
-# notification-settings-version: 4
+# notification-settings-version: 5
 """
 Who gets alert emails, which kinds, and when "working hours" apply.
 
@@ -21,7 +21,7 @@ from app.models.notification_settings import NotificationSettings
 from app.models.organization_user import OrganizationUser
 from app.models.user import User
 
-CATEGORIES = ("files", "firewall", "websites", "offline", "resources")
+CATEGORIES = ("files", "firewall", "websites", "offline", "resources", "network")
 
 # Which kind of alert each finding rule belongs to.
 RULE_CATEGORY = {
@@ -36,6 +36,7 @@ RULE_CATEGORY = {
     "high_disk": "resources",
     "high_cpu": "resources",
     "high_memory": "resources",
+    "new_port": "network",
 }
 
 DEFAULT_TIMEZONE = "Asia/Kolkata"
@@ -120,6 +121,7 @@ def _from_row(row: NotificationSettings) -> Settings:
             "websites": bool(row.cat_websites),
             "offline": bool(row.cat_offline),
             "resources": bool(row.cat_resources),
+            "network": bool(row.cat_network),
         },
         timezone=row.timezone or DEFAULT_TIMEZONE,
         work_days=days or DEFAULT_WORK_DAYS,
@@ -284,6 +286,7 @@ def save_settings(db: Session, settings: Settings, updated_by_user_id: int | Non
     row.cat_websites = settings.categories["websites"]
     row.cat_offline = settings.categories["offline"]
     row.cat_resources = settings.categories["resources"]
+    row.cat_network = settings.categories["network"]
     row.resource_disk_percent = settings.resource_disk_percent
     row.resource_cpu_percent = settings.resource_cpu_percent
     row.resource_memory_percent = settings.resource_memory_percent
