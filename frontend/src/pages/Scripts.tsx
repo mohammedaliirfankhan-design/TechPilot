@@ -1,4 +1,4 @@
-// scripts-page: v1
+// scripts-page: v2
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
@@ -7,6 +7,8 @@ import type { Agent, ShellType } from "../api";
 import { newRun, runOnDevices } from "../bulkRun";
 import type { DeviceRun } from "../bulkRun";
 import { deviceName } from "../lib/agentVersion";
+import { getDeviceGroups, groupCounts } from "../deviceGroups";
+import type { GroupMap } from "../deviceGroups";
 import { createScript, deleteScript, fetchOnline, listScripts, logBulkRun, updateScript } from "../scripts";
 import type { OnlineMap, SavedScript } from "../scripts";
 
@@ -45,6 +47,7 @@ function Scripts({ token, pollMs }: ScriptsProps) {
 
   const [agents, setAgents] = useState<Agent[]>([]);
   const [online, setOnline] = useState<OnlineMap | null>(null);
+  const [groups, setGroups] = useState<GroupMap>({});
   const [scriptId, setScriptId] = useState<number | "">("");
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [confirming, setConfirming] = useState(false);
@@ -77,6 +80,8 @@ function Scripts({ token, pollMs }: ScriptsProps) {
       } catch {
         // The run section shows an empty list.
       }
+
+      setGroups(await getDeviceGroups(token));
 
       setOnline(await fetchOnline(token));
     })();
@@ -174,6 +179,21 @@ function Scripts({ token, pollMs }: ScriptsProps) {
 
   const selectAllOnline = () => {
     setPicked(new Set(sortedAgents.filter(isOnline).map((agent) => agent.device_id)));
+  };
+
+  // Adds the online PCs of one group to what is already ticked.
+  const selectGroup = (name: string) => {
+    setPicked((current) => {
+      const next = new Set(current);
+
+      for (const agent of sortedAgents) {
+        if (groups[agent.device_id] === name && isOnline(agent)) {
+          next.add(agent.device_id);
+        }
+      }
+
+      return next;
+    });
   };
 
   const chosen = sortedAgents.filter((agent) => picked.has(agent.device_id));
@@ -406,7 +426,7 @@ function Scripts({ token, pollMs }: ScriptsProps) {
       <section className="tph-card" aria-labelledby="sx-run-title">
         <h2 id="sx-run-title">Run on several PCs</h2>
         <p className="sx-muted">
-          Pick a script and the PCs. The script runs on up to 4 PCs at a time, and every command is recorded on the
+          Pick a script and the PCs (or a whole group). The script runs on up to 4 PCs at a time, and every command is recorded on the
           Activity page. Keep this page open until it finishes.
         </p>
 
@@ -441,6 +461,16 @@ function Scripts({ token, pollMs }: ScriptsProps) {
                 <button type="button" className="tpa-btn" onClick={() => setPicked(new Set())}>
                   Clear
                 </button>
+                {groupCounts(groups, sortedAgents.map((agent) => agent.device_id)).map(([name]) => {
+                  const members = sortedAgents.filter((agent) => groups[agent.device_id] === name);
+                  const up = members.filter(isOnline).length;
+
+                  return (
+                    <button key={name} type="button" className="tpa-btn" onClick={() => selectGroup(name)} disabled={up === 0}>
+                      {`Select group: ${name} (${up} online)`}
+                    </button>
+                  );
+                })}
               </div>
 
               <ul className="sx-checks">

@@ -1,3 +1,4 @@
+// devices-page: groups-v1
 import {
   useEffect,
   useMemo,
@@ -21,6 +22,10 @@ import {
 } from "../lib/agentVersion";
 
 import StatusDot from "../components/StatusDot";
+import DeviceEditDialog from "../components/DeviceEditDialog";
+import GroupFilter, { EditButton, GroupBadge } from "../components/GroupFilter";
+import { NO_GROUP, getDeviceGroups, groupCounts } from "../deviceGroups";
+import type { GroupMap } from "../deviceGroups";
 
 import "../pages.css";
 
@@ -38,6 +43,10 @@ function Devices({
   const [agents, setAgents] = useState<Agent[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const [groups, setGroups] = useState<GroupMap>({});
+  const [groupFilter, setGroupFilter] = useState("");
+  const [editing, setEditing] = useState<Agent | null>(null);
 
   const [showEnrollment, setShowEnrollment] = useState(false);
   const [enrollment, setEnrollment] =
@@ -86,12 +95,39 @@ function Devices({
     };
   }, [token]);
 
+  useEffect(() => {
+    let cancelled = false;
+
+    void getDeviceGroups(token).then((found) => {
+      if (!cancelled) {
+        setGroups(found);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
+
+  const groupList = useMemo(
+    () => groupCounts(groups, agents.map((agent) => agent.device_id)),
+    [groups, agents],
+  );
+
+  const ungroupedCount = agents.filter((agent) => !groups[agent.device_id]).length;
+
   const filteredAgents = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
 
-    const sorted = [...agents].sort((a, b) =>
-      deviceName(a).localeCompare(deviceName(b)),
-    );
+    const sorted = [...agents]
+      .filter((agent) =>
+        groupFilter === ""
+          ? true
+          : groupFilter === NO_GROUP
+          ? !groups[agent.device_id]
+          : groups[agent.device_id] === groupFilter,
+      )
+      .sort((a, b) => deviceName(a).localeCompare(deviceName(b)));
 
     if (!query) {
       return sorted;
@@ -101,12 +137,13 @@ function Devices({
       [
         agent.hostname,
         agent.display_name ?? "",
+        groups[agent.device_id] ?? "",
         agent.device_id,
         agent.operating_system,
         agent.os_version,
       ].some((value) => value.toLowerCase().includes(query)),
     );
-  }, [agents, searchQuery]);
+  }, [agents, searchQuery, groups, groupFilter]);
 
   /* ================= ENROLLMENT ================= */
 
@@ -210,10 +247,18 @@ function Devices({
         <p className="tpp-count">
           {loading
             ? "Loading devices…"
-            : searchQuery.trim()
+            : searchQuery.trim() || groupFilter
             ? `${filteredAgents.length} of ${agents.length} devices`
             : `${agents.length} ${agents.length === 1 ? "device" : "devices"}`}
         </p>
+
+        <div className="tpp-toolbar-tools" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
+        <GroupFilter
+          value={groupFilter}
+          onChange={setGroupFilter}
+          groups={groupList}
+          ungrouped={ungroupedCount}
+        />
 
         <button
           ref={addButtonRef}
@@ -235,6 +280,7 @@ function Devices({
           </svg>
           Add device
         </button>
+        </div>
       </div>
 
       <section className="tpp-card tpp-card-flush" aria-label="Devices">
@@ -268,8 +314,10 @@ function Devices({
           agents.length > 0 &&
           filteredAgents.length === 0 && (
             <div className="tpp-state">
-              <strong>No devices match "{searchQuery.trim()}".</strong>
-              <p>Try a name, hostname, device ID or Windows version.</p>
+              <strong>
+                {searchQuery.trim() ? `No devices match "${searchQuery.trim()}".` : "No devices in this group."}
+              </strong>
+              <p>Try a name, hostname, device ID or Windows version, or choose another group.</p>
             </div>
           )}
 
@@ -313,7 +361,14 @@ function Devices({
                             ? `${agent.hostname} · ${agent.device_id}`
                             : agent.device_id}
                         </span>
+                        {groups[agent.device_id] && (
+                          <GroupBadge name={groups[agent.device_id]} />
+                        )}
                       </button>
+                      <EditButton
+                        label={`Edit ${deviceName(agent)}`}
+                        onClick={() => setEditing(agent)}
+                      />
                     </td>
                     <td>
                       {agent.operating_system}{" "}
@@ -347,6 +402,36 @@ function Devices({
           </div>
         )}
       </section>
+
+      {editing && (
+        <DeviceEditDialog
+          agent={editing}
+          group={groups[editing.device_id] ?? ""}
+          groupNames={groupList.map(([name]) => name)}
+          token={token}
+          onClose={() => setEditing(null)}
+          onRenamed={(updated) =>
+            setAgents((current) =>
+              current.map((agent) =>
+                agent.device_id === updated.device_id ? { ...agent, display_name: updated.display_name ?? null } : agent,
+              ),
+            )
+          }
+          onGroup={(deviceId, group) =>
+            setGroups((current) => {
+              const next = { ...current };
+
+              if (group) {
+                next[deviceId] = group;
+              } else {
+                delete next[deviceId];
+              }
+
+              return next;
+            })
+          }
+        />
+      )}
 
       {/* ================= ADD DEVICE DIALOG ================= */}
 
